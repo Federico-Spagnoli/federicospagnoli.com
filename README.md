@@ -1,46 +1,66 @@
-# Astro Starter Kit: Basics
+# Federico Spagnoli
 
-```sh
-npm create astro@latest -- --template basics
+👋 Benvenuto nel mio sito personale e portfolio
+
+## 🎯 Chi Sono
+
+Sono uno sviluppatore full-stack appassionato di tecnologie web moderne. Questo sito rappresenta il mio lavoro, i miei progetti e la mia esperienza nel campo dello sviluppo software.
+
+## 🚀 Tecnologie Utilizzate
+
+- **Frontend**: Astro, React, TypeScript
+- **Styling**: Tailwind CSS
+- **Backend**: Node.js
+- **Database**: PostgreSQL
+- **DevOps**: GitHub Actions, Docker
+
+## 📂 Struttura del Progetto
+
 ```
-
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
-
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
 /
-├── public/
-│   └── favicon.svg
-├── src
-│   ├── assets
-│   │   └── astro.svg
-│   ├── components
-│   │   └── Welcome.astro
-│   ├── layouts
-│   │   └── Layout.astro
-│   └── pages
-│       └── index.astro
+├── public/          # File statici
+├── src/
+│   ├── assets/      # Immagini e risorse
+│   ├── components/  # Componenti Astro riutilizzabili
+│   ├── layouts/     # Layout principali
+│   └── pages/       # Pagine del sito
 └── package.json
 ```
 
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
+## ⚙️ Installazione e Sviluppo
 
-## 🧞 Commands
+```bash
+# Installare le dipendenze
+npm install
 
-All commands are run from the root of the project, from a terminal:
+# Avviare il server di sviluppo
+npm run dev
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+# Build per la produzione
+npm run build
 
-## 👀 Want to learn more?
+# Anteprima della build
+npm run preview
+```
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+## 📊 Progetti in Evidenza
+
+Visita il mio sito per scoprire:
+- 💼 Progetti professionali
+- 🎓 Case study e approfondimenti
+- 📚 Articoli e risorse
+- 🔗 Link ai miei profili social
+
+## 🌐 Links
+
+- **Sito Web**: [federicospagnoli.com](https://federicospagnoli.com)
+- **GitHub**: [Federico-Spagnoli](https://github.com/Federico-Spagnoli)
+- **LinkedIn**: [federico-spagnoli](https://linkedin.com/in/federico-spagnoli)
+
+## 📝 License
+
+Questo progetto è open source. Sentiti libero di ispirarti dai miei lavori!
+
+---
+
+**Ultimo aggiornamento**: Marzo 2026 | Built with [Astro](https://astro.build)
