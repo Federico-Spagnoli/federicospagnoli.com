@@ -1,0 +1,114 @@
+---
+import Tale from './Tale.astro';
+interface Props { ready: boolean }
+const { ready } = Astro.props;
+const week = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const parts = [
+  ['A star with six levels', 'It lights up on day one. At 7, 30, 100, 200 and 365 days it gets bigger and brighter. Break the streak and it goes dark.'],
+  ['One exercise a day', 'Push-ups, dips, pull-ups, pistol squats, in turn. One more rep each time they come back. Miss a day and a freeze covers you, twice a month.'],
+  ['Blocks that time themselves', 'Put a study block on the day and it starts. Stop it, and the block takes the length you really studied, next to what you had planned.'],
+  ['A bullet list', 'Three a day. One tap on the bullet: done, moved to tomorrow, dropped.'],
+];
+const field = 'w-full rounded-2xl border border-white/15 bg-white/[0.03] px-5 py-3.5 text-base outline-none transition-colors placeholder:text-paper/35 focus:border-accent';
+const button = 'w-full rounded-2xl bg-accent px-6 py-3.5 font-semibold text-ink transition-colors hover:bg-[#ff8a47] disabled:opacity-50';
+---
+
+<script is:inline>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion');</script>
+<main class="overflow-x-clip">
+  <section class="mx-auto flex min-h-svh max-w-[1104px] flex-col px-5 py-6 md:px-8">
+    <a href="/#projects" class="w-fit text-[13px] font-medium text-paper/55 transition-colors hover:text-paper">← Federico Spagnoli</a>
+    <div class="my-auto grid items-center gap-10 py-10 md:grid-cols-[1.1fr_1fr]">
+      <div>
+        <h1 class="text-[18vw] font-semibold leading-[0.9] tracking-[-0.055em] md:text-[7.5rem]">Polaris</h1>
+        <p class="mb-9 mt-6 max-w-md text-lg leading-relaxed text-paper/65 md:text-xl">The North Star never sets. This one lasts as long as I show up: a year of sport and study, one day at a time.</p>
+        {ready ? (
+      <div class="w-full max-w-sm">
+        <form id="enter" class="space-y-3">
+          <label for="code" class="block text-sm text-paper/60">By invitation only, for now.</label>
+          <input type="text" name="username" autocomplete="username" value="polaris" hidden />
+          <input id="code" type="password" name="code" required maxlength="200" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="Access code" class={field} />
+          <button class={button}>Open</button>
+        </form>
+        <p id="msg" role="alert" class="mt-3 min-h-6 text-sm text-accent"></p>
+      </div>
+        ) : (
+          <p class="max-w-sm text-paper/60">Signing in isn't set up yet.</p>
+        )}
+      </div>
+      <div class="order-first text-center md:order-none" aria-hidden="true">
+        <p id="demo-says" class="mx-auto w-fit rounded-2xl bg-white/10 px-5 py-3 text-lg font-medium">It all starts from zero.</p>
+        <canvas id="hero-bird" class="mx-auto block h-[30svh] w-full max-w-md md:h-[44svh]"></canvas>
+        <p class="mt-2 flex items-center justify-center gap-3 md:gap-4"><span class="text-8xl font-semibold leading-none tracking-[-0.05em] tabular-nums md:text-9xl" id="demo-count">0</span><span class="spot h-20 w-20 md:h-28 md:w-28"><canvas id="demo-star"></canvas></span></p>
+        <p class="mt-2 text-paper/60">day streak</p>
+        <div class="mt-5 flex justify-center gap-2.5">{week.map((d) => <span class="grid justify-items-center gap-1.5 text-xs text-paper/50">{d}<span data-dot class="grid h-8 w-8 place-items-center rounded-full bg-white/10 font-semibold text-ink transition-colors duration-300"></span></span>)}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-[1300px] px-5 pb-24 md:px-8">
+    <figure id="shot" class="overflow-hidden rounded-xl border border-white/12 md:rounded-3xl"><img src="/polaris.webp" width="1920" height="1200" loading="lazy" alt="Polaris on a computer: the streak, the year as a grid and a week of blocks" class="block w-full" /></figure>
+    <p class="mt-4 text-center text-sm text-paper/45">Shown with sample data.</p>
+  </section>
+
+  <Tale />
+
+  <section class="mx-auto max-w-[1104px] px-5 pb-28 pt-16 md:px-8">
+    <div class="grid gap-12 md:grid-cols-2 md:gap-x-20">
+      {parts.map(([t, x]) => <div><h2 class="text-2xl font-semibold tracking-tight">{t}</h2><p class="mt-3 leading-relaxed text-paper/60">{x}</p></div>)}
+    </div>
+  </section>
+</main>
+
+<style>
+  .spot { position: relative; display: block; flex: none; }
+  .spot canvas { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; pointer-events: none; }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      #shot { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    }
+  }
+  @keyframes rise { from { transform: perspective(1500px) rotateX(38deg) scale(0.82); transform-origin: 50% 0; } }
+</style>
+
+<script>
+  // Dimostrazione: una settimana che si riempie, poi si ricomincia
+  Promise.all([import('../../lib/consistency/mascot'), import('../../lib/consistency/streak-star')]).then(([{ createMascot }, { createStreakStar }]) => {
+    const star = createStreakStar(document.getElementById('demo-star') as HTMLCanvasElement);
+    const says: Record<number, string> = { 0: 'It all starts from zero.', 1: 'Day one. The star lights up.', 3: 'One exercise a day keeps it lit.', 5: 'I keep count, you do the push-ups.', 7: 'One week. See it grow?' };
+    const bird = createMascot(document.getElementById('hero-bird') as HTMLCanvasElement);
+    bird.mood('happy');
+    const all = [...document.querySelectorAll<HTMLElement>('[data-dot]')];
+    let n = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      if (n === 9) { n = 0; bird.cheer(false); } else n++;
+      if (n > 7) return;
+      star.set(n);
+      if (says[n]) document.getElementById('demo-says')!.textContent = says[n];
+      all.forEach((d, i) => { d.style.background = i < n ? 'var(--color-accent)' : ''; d.textContent = i < n ? '×' : ''; });
+      document.getElementById('demo-count')!.textContent = String(n);
+      if (n === 7) bird.cheer(true);
+      else if (n === 1 || n === 4) bird.pet();
+    }, 1100);
+  }).catch(() => { document.getElementById('hero-bird')!.hidden = true; document.getElementById('demo-star')!.hidden = true; });
+
+  const form = document.getElementById('enter') as HTMLFormElement | null;
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button')!;
+    const code = document.getElementById('code') as HTMLInputElement;
+    const msg = document.getElementById('msg')!;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    msg.textContent = '';
+    try {
+      const res = await fetch('/api/consistency/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.value }) });
+      if (res.ok) return location.reload();
+      msg.textContent = res.status === 429 ? 'Too many tries. Wait an hour, then try again.' : res.status < 500 ? "That code isn't right." : 'Something broke on the server. Try again in a minute.';
+      code.select();
+    } catch {
+      msg.textContent = "You're offline. Try again when you have a connection.";
+    }
+    btn.disabled = false;
+  });
+</script>

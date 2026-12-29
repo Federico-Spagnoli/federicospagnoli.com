@@ -1,0 +1,35 @@
+---
+// ─────────────────────────────────────────────────────────────
+//  /labs/polaris: la serie, l'esercizio del giorno, lo studio e la settimana. Privata:
+//  chi non è entrato vede solo la presentazione.
+//  Regole e obiettivi: src/lib/consistency/core.ts
+// ─────────────────────────────────────────────────────────────
+import Layout from '../../../layouts/Layout.astro';
+import Login from '../../../components/consistency/Login.astro';
+import App from '../../../components/consistency/App.astro';
+import { ready, renewSession, sessionExpiry } from '../../../lib/consistency/auth';
+import { readState } from '../../../lib/consistency/state';
+
+export const prerender = false;
+
+const exp = sessionExpiry(Astro.cookies);
+if (exp) renewSession(Astro.cookies, exp);
+let down = false; // database irraggiungibile: meglio dirlo che mostrare un calendario vuoto
+const state = exp ? await readState().catch((e) => { console.error(e); down = true; return null; }) : null;
+if (down) Astro.response.status = 503;
+else if (state) Astro.response.headers.set('X-Polaris', 'app'); // il service worker tiene da parte solo questa
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+Astro.response.headers.set('X-Frame-Options', 'DENY');
+---
+
+<Layout title="Polaris | Federico Spagnoli" description="A daily exercise, a streak and study blocks that time themselves." dark noindex icon="/logo.svg">
+  <Fragment slot="head">
+    <link rel="manifest" href="/polaris.webmanifest" />
+    <link rel="apple-touch-icon" href="/polaris-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Polaris" />
+    {down && <meta http-equiv="refresh" content="10" />}
+  </Fragment>
+  {down ? <p class="grid min-h-svh place-items-center px-6 text-center text-lg text-paper/70">The database isn't answering. Nothing is lost: this page tries again in a few seconds.</p> : state ? <App state={state} /> : <Login ready={ready()} />}
+</Layout>

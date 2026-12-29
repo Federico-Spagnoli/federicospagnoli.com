@@ -15,10 +15,25 @@ pnpm-debug.log*
 
 # environment variables
 .env
-.env.production
+.env.*
+!.env.example
+
+# dati locali di /labs/consistency e build Vercel
+.data/
+.vercel/
 
 # macOS-specific files
 .DS_Store
 
 # jetbrains setting folder
 .idea/
+
+# esportazioni del calendario: contengono impegni privati
+*.ics
+
+# foto originali (contengono luogo e data): online vanno solo quelle in public/
+/*.jpg
+
+# non fanno parte del sito
+/github/
+/src/pages/star.astro

@@ -1,0 +1,40 @@
+---
+// Stella si presenta: una scena fissa in cui, scorrendo, racconta da dove viene la sua stella.
+// Testi in src/data/site.ts, movimento in src/lib/consistency/tale.ts
+import { stella } from '../../data/site';
+// Cielo di Stella: punti sempre uguali a ogni build
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const sky = Array.from({ length: 130 }, () => [rnd() * 1600, rnd() ** 1.4 * 800, 0.5 + rnd() ** 3 * 1.9, 0.25 + rnd() * 0.75]).filter(([x, y]) => y < 90 || y > 340 || x < 430 || x > 1170); // niente punti dietro alle parole
+---
+
+<section id="stella" aria-label="Stella" >
+  <div id="night">
+    <canvas id="tale" aria-hidden="true"></canvas>
+    <svg id="sky" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice" aria-hidden="true">{sky.map(([x, y, r, o]) => <circle cx={x.toFixed(0)} cy={y.toFixed(0)} r={r.toFixed(1)} opacity={o.toFixed(2)} fill="#fff" />)}</svg>
+    <div id="ice" aria-hidden="true"></div>
+    {stella.map((c, i) => (
+      <div data-say class="say px-6 text-center">
+        <h2 class={`mx-auto max-w-[15ch] text-balance font-semibold leading-[1] tracking-[-0.045em] ${i ? 'text-[2.6rem] md:text-[4.6rem]' : 'text-[3.4rem] md:text-[6.5rem]'}`}>{c.title}</h2>
+        <p class="mx-auto mt-4 max-w-[34rem] text-balance text-lg leading-snug text-paper/65 md:mt-5 md:text-2xl">{c.text}</p>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  #night { position: relative; overflow: hidden; padding: 6rem 0; display: grid; gap: 5rem; justify-items: center; }
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #ice, #tale { display: none; }
+  :global(.motion) #stella { height: 440svh; }
+  :global(.motion) #night { position: sticky; top: 0; height: 100svh; padding: 0; display: block; }
+  :global(.motion) #night::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60rem 34rem at 50% 78%, #2b3040, transparent 72%); mask-image: linear-gradient(transparent, #000 30%, #000 78%, transparent); }
+  :global(.motion) #sky { opacity: var(--night, 0); }
+  :global(.motion) #ice { display: block; position: absolute; left: 50%; top: 84svh; width: min(52rem, 110vw); height: 9svh; translate: -50% -50%; background: radial-gradient(closest-side, rgb(190 208 240 / 0.34), transparent); }
+  :global(.motion) #tale { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  :global(.motion) .say { position: absolute; inset-inline: 0; top: 11svh; opacity: 0; will-change: transform, opacity; }
+</style>
+
+<script>
+  import '../../lib/consistency/tale';
+</script>
