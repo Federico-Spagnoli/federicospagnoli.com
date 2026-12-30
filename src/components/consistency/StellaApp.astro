@@ -1,0 +1,64 @@
+---
+import type { State } from '../../lib/consistency/core';
+import type { Camp } from '../../lib/consistency/people';
+interface Props { state: State; uid: string; camp: Camp; invited: { token: string; names: string[]; full: boolean } | null }
+const { state, uid, camp, invited } = Astro.props;
+const safe = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+const chip = 'pointer-events-auto rounded-full px-4 py-2.5 text-[15px] font-medium text-paper/75 transition-colors hover:bg-white/10 hover:text-paper';
+---
+<script type="application/json" id="y27-state" data-uid={uid} is:inline set:html={safe(state)} />
+<script type="application/json" id="camp-data" is:inline set:html={safe({ camp, invited })} />
+
+<main id="stella-app" class="relative h-[100dvh] overflow-hidden">
+  <canvas id="camp" class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+
+  <header class="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between p-3 md:p-5">
+    <button data-act="invite" id="invite" class={chip}>Invite</button>
+    <button data-act="menu" class={`${chip} ml-auto`}>Menu</button>
+  </header>
+
+  <span id="sync" role="status" class="pointer-events-none absolute inset-x-0 top-6 z-10 text-center text-sm text-paper/60"></span>
+
+  <section id="top" class="pointer-events-none absolute inset-x-0 top-[9dvh] z-10 text-center md:top-[7dvh]">
+    <p class="flex items-center justify-center gap-1 leading-none md:gap-3"><span id="count" class="text-[6.5rem] font-semibold tracking-[-0.06em] tabular-nums md:text-[9rem]"></span><span class="spot h-20 w-20 md:h-28 md:w-28"><canvas id="streak-star" aria-hidden="true"></canvas></span></p>
+    <p id="count-name" class="mt-1 text-lg font-medium text-paper/85 md:text-xl"></p>
+  </section>
+
+  <div id="names" class="pointer-events-none absolute inset-0 z-10"></div>
+  <p id="bubble" role="status" class="pointer-events-none absolute z-20 w-max max-w-[15rem] rounded-2xl bg-paper px-4 py-2.5 text-center text-[15px] font-medium leading-snug text-ink"></p>
+
+  <section id="today" aria-label="Today" hidden class="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-xl rounded-[1.75rem] bg-ink/60 p-3 pl-6 backdrop-blur-xl md:bottom-7">
+    <ol id="steps" class="flex gap-2 pb-4 pr-3 pt-3"></ol>
+    <div class="flex items-center gap-4"><div class="min-w-0 flex-1"><p id="what" class="truncate text-lg font-semibold tracking-tight"></p><p id="mine" class="truncate text-sm text-paper/65"></p></div>
+    <button id="done" data-act="done" class="h-14 shrink-0 rounded-2xl px-8 text-lg font-semibold transition-transform active:scale-95"></button></div>
+  </section>
+
+  <section id="sheet" hidden class="absolute inset-x-0 bottom-0 z-30 mx-auto max-w-lg overflow-y-auto rounded-t-[2rem] bg-[#15161c] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:bottom-6 md:rounded-[2rem]" role="dialog" aria-modal="false" tabindex="-1"></section>
+</main>
+
+<style>
+  #stella-app :global(button) { touch-action: manipulation; cursor: pointer; }
+  #stella-app :global(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  #sheet:focus { outline: none; }
+  #camp { cursor: pointer; }
+  .spot { position: relative; display: block; flex: none; }
+  .spot canvas { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; pointer-events: none; }
+  #top, #today, #names { transition: opacity 0.35s; }
+  .dressing #top, .dressing #today, .dressing #names { opacity: 0; pointer-events: none; }
+  #stella-app { background: linear-gradient(#04071a, #14233f 55%, #1a2a4c); } /* se manca la scheda grafica */
+  .busy #top, .busy #names, .busy #today, .busy #sync { opacity: 0; pointer-events: none; }
+  #sheet[hidden], #today[hidden], #steps[hidden] { display: none; }
+  #sheet { max-height: 62dvh; }
+  @media (min-width: 901px) { #sheet { left: auto; right: max(2rem, 6vw); top: 50%; bottom: auto; width: 27rem; max-height: 86dvh; translate: 0 -50%; border-radius: 2rem; } }
+  #bubble { opacity: 0; translate: -50% calc(-100% + 8px); scale: 0.9; transition: opacity 0.2s, translate 0.35s cubic-bezier(0.2, 1.4, 0.4, 1), scale 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+  #bubble::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 14px; height: 14px; border-radius: 3px; background: inherit; translate: -50% 0; rotate: 45deg; }
+  #bubble.on { opacity: 1; translate: -50% -100%; scale: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    #sheet { animation: up 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes up { from { transform: translateY(60%); opacity: 0; } }
+  }
+  @media (max-height: 620px) { #count { font-size: 4.5rem; } }
+</style>
+<script>
+  import '../../lib/consistency/stella-app';
+</script>

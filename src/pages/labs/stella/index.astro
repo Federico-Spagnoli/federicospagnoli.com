@@ -1,0 +1,42 @@
+---
+// ─────────────────────────────────────────────────────────────
+//  /labs/stella: una challenge al giorno, da soli o attorno al falò.
+//  Chi non è entrato vede la presentazione; chi ha un link d'invito, il posto che lo aspetta.
+// ─────────────────────────────────────────────────────────────
+import Layout from '../../../layouts/Layout.astro';
+import Intro from '../../../components/consistency/StellaIntro.astro';
+import Invite from '../../../components/consistency/Invite.astro';
+import App from '../../../components/consistency/StellaApp.astro';
+import Down from '../../../components/consistency/Down.astro';
+import { ready, renewSession, session } from '../../../lib/consistency/auth';
+import { camp, dayOf, invitation } from '../../../lib/consistency/people';
+import { readState } from '../../../lib/consistency/state';
+
+export const prerender = false;
+
+const me = session(Astro.cookies);
+if (me) renewSession(Astro.cookies, me);
+const token = Astro.url.searchParams.get('join');
+let down = false;
+const data = await (async () => ({
+  invited: token && ready() ? await invitation(token) : null,
+  app: me ? { state: await readState(me.uid), camp: await camp(me.uid, dayOf(null)) } : null,
+}))().catch((e) => { console.error(e); down = true; return { invited: null, app: null }; });
+const { invited, app } = data;
+const seat = token ? { token, names: invited?.names ?? [], full: invited?.full ?? false } : null;
+if (down) Astro.response.status = 503;
+else if (app) Astro.response.headers.set('X-Polaris', 'app');
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+Astro.response.headers.set('X-Frame-Options', 'DENY');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer'); // il link d'invito non deve uscire da qui
+---
+<Layout title="Stella | Federico Spagnoli" description="One small challenge a day, alone or around a fire with three friends." dark noindex icon="/logo.svg">
+  <Fragment slot="head">
+    <link rel="manifest" href="/stella.webmanifest" />
+    <link rel="apple-touch-icon" href="/polaris-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Stella" />
+  </Fragment>
+  {down ? <Down /> : app && me ? <App state={app.state} uid={me.uid} camp={app.camp} invited={seat && !(invited?.members.includes(me.uid)) ? seat : null} />
+    : invited && token ? <Invite names={invited.names} full={invited.full} token={token} /> : <Intro ready={ready()} />}
+</Layout>

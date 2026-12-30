@@ -13,7 +13,7 @@ import { readState } from './state';
 import { redis } from './store';
 
 const SUBS = '2027:push';
-type Saved = { sub: webpush.PushSubscription; tz: string };
+type Saved = { sub: webpush.PushSubscription; tz: string; u?: string }; // u: di chi è il dispositivo
 type Keys = { publicKey: string; privateKey: string };
 
 async function keys(): Promise<Keys> {
@@ -26,6 +26,11 @@ export const publicKey = async () => (await keys()).publicKey;
 export const scheduled = () => !!getSecret('QSTASH_TOKEN');
 
 const idOf = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex').slice(0, 24);
+// Solo i servizi di notifica dei browser: il server non deve chiamare indirizzi scelti da altri
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+const okEndpoint = (v: string) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.port && PUSH_HOSTS.test(u.hostname); } catch { return false; } };
+const SITE = /^https:\/\/(www\.)?federicospagnoli\.com$/;
+const MAX_DEVICES = 10; // a persona
 const okZone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 
 async function send(id: string, { sub }: Saved, note: object) {
@@ -45,16 +50,18 @@ async function send(id: string, { sub }: Saved, note: object) {
 }
 
 /** Salva l'iscrizione di un dispositivo. La prima volta manda una notifica di prova. */
-export async function subscribe(data: Record<string, unknown> | null, origin: string | null) {
+export async function subscribe(uid: string, data: Record<string, unknown> | null, origin: string | null) {
   const s = data?.sub as webpush.PushSubscription | undefined;
   const tz = data?.tz;
   const text = (v: unknown, max: number) => typeof v === 'string' && v.length > 0 && v.length <= max;
-  if (!s || !text(s.endpoint, 1000) || !s.endpoint.startsWith('https://') || !text(s.keys?.p256dh, 200) || !text(s.keys?.auth, 100)) return false;
+  if (!s || !text(s.endpoint, 1000) || !okEndpoint(s.endpoint) || !text(s.keys?.p256dh, 200) || !text(s.keys?.auth, 100)) return false;
   if (!text(tz, 60) || !okZone(tz as string)) return false;
-  const saved: Saved = { sub: { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }, tz: tz as string };
+  const saved: Saved = { sub: { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }, tz: tz as string, u: uid };
   const id = idOf(s.endpoint);
+  const mine = (await redis<string[]>('HGETALL', SUBS)).filter((v, i, all) => i % 2 && all[i - 1] !== id && ((JSON.parse(v) as Saved).u ?? 'me') === uid);
+  if (mine.length >= MAX_DEVICES) return false;
   const isNew = (await redis<number>('HSET', SUBS, id, JSON.stringify(saved))) === 1;
-  if (origin) await schedule(origin);
+  if (origin && SITE.test(origin)) await schedule(origin);
   if (isNew) await send(id, saved, { title: 'Reminders are on', body: "I'll tell you when something is about to start.", tag: 'hello' });
   return true;
 }
@@ -92,10 +99,12 @@ export function localNow(tz: string, now = new Date()) {
 export async function tick() {
   const flat = await redis<string[]>('HGETALL', SUBS);
   if (!flat.length) return 0;
-  const all = allEntries(await readState());
+  const read: Record<string, ReturnType<typeof readState>> = {}; // ogni persona si legge una volta sola
   let sent = 0;
   for (let i = 0; i < flat.length; i += 2) {
     const saved = JSON.parse(flat[i + 1]) as Saved;
+    const uid = saved.u ?? 'me';
+    const all = allEntries(await (read[uid] ??= readState(uid)));
     const { d, m } = localNow(saved.tz);
     for (const r of due(all, d, m)) {
       const once = `2027:sent:${flat[i]}:${r.key}`;

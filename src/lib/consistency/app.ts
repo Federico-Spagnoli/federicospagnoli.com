@@ -1,126 +1,18 @@
-// Interfaccia di /labs/polaris. Un solo flusso: set() cambia i dati → render() → invio al server.
+// Polaris: il calendario per studiare. Un solo flusso: set() cambia i dati → render() → invio al server.
 import {
-  LEVELS, MAX_TASKS, START,
-  addDays, allEntries, challenge, diffDays, entriesOn, finish, kept, lanes, level, localDay, occursOn,
-  parseLine, span, streak, studied, toTime, weekStart,
-  type Entry, type Item, type Log, type State, type Timer, type Value,
+  MAX_TASKS,
+  addDays, allEntries, challenge, entriesOn, finish, kept, lanes, localDay, occursOn,
+  parseLine, span, studied, toTime, weekStart,
+  type Entry, type Item, type Log, type State, type Timer,
 } from './core';
 import { importIcs } from './ics';
 import { check, enable, wake } from './notify';
-import type { Mascot } from './mascot';
-import type { StreakStar } from './streak-star';
+import { flush, set, signOut, state, watch, type Patch } from './sync';
 
-type Patch = Record<string, Value | null>;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', o);
 const hours = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`);
-const PENDING = 'y27-pending';
-
-// ── DATI E SINCRONIZZAZIONE ──────────────────────────────────
-const apply = (base: State, p: Patch): State => {
-  const out = { ...base };
-  for (const [k, v] of Object.entries(p)) v === null ? delete out[k] : (out[k] = v);
-  return out;
-};
-// Ogni scheda ha la sua coda: due schede aperte non si cancellano le modifiche a vicenda.
-// All'avvio si raccolgono anche quelle rimaste da schede chiuse prima di riuscire a salvare.
-const QUEUE = `${PENDING}:${Math.random().toString(36).slice(2)}`;
-const queues = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(PENDING)); } catch { return []; } };
-const loadPending = (): Patch => {
-  const out: Patch = {};
-  for (const k of queues()) {
-    try { Object.assign(out, JSON.parse(localStorage.getItem(k) ?? '{}')); } catch { /* illeggibile */ }
-  }
-  return out;
-};
-let pending = loadPending(); // modifiche non ancora arrivate al server
-const adopted = queues();
-savePending();
-for (const k of adopted) localStorage.removeItem(k);
-let state = apply(JSON.parse($('y27-state').textContent!), pending);
-let version = 0;
-let sending = false;
-let flushTimer = 0;
-
-function savePending() {
-  try {
-    if (Object.keys(pending).length) localStorage.setItem(QUEUE, JSON.stringify(pending));
-    else localStorage.removeItem(QUEUE);
-  } catch { /* navigazione privata */ }
-}
-function set(patch: Patch) {
-  version++;
-  state = apply(state, patch);
-  pending = { ...pending, ...patch };
-  savePending();
-  render();
-  clearTimeout(flushTimer);
-  flushTimer = window.setTimeout(flush, 300);
-}
-/** Sul telefono lo spazio è poco: si vede solo quando c'è qualcosa da sapere. */
-function sync(text: string) {
-  $('sync').textContent = text;
-  $('sync').classList.toggle('max-sm:hidden', text.startsWith('Sav'));
-}
-async function flush() {
-  clearTimeout(flushTimer);
-  if (sending || !Object.keys(pending).length) return;
-  sending = true;
-  const batch: Patch = {}; // a pezzi: un'importazione grande non deve superare i limiti di una richiesta
-  let size = 0;
-  for (const [k, v] of Object.entries(pending)) {
-    size += JSON.stringify(v).length + k.length;
-    if (size > 40_000 && Object.keys(batch).length) break;
-    batch[k] = v;
-  }
-  sync('Saving…');
-  let retry = 0;
-  try {
-    const body = JSON.stringify(batch);
-    const res = await fetch('/api/consistency/state', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: new Blob([body]).size < 60_000,
-    });
-    if (res.status === 401) return location.reload(); // sessione scaduta: le modifiche restano qui e partono dopo il login
-    if (!res.ok && res.status !== 400) throw new Error();
-    const rejected: string[] = res.ok ? (await res.json()).rejected ?? [] : Object.keys(batch);
-    version++; // una lettura partita prima di questo salvataggio è già vecchia: va ignorata
-    for (const k in batch) if (pending[k] === batch[k]) delete pending[k];
-    savePending();
-    sync(rejected.length ? "One change couldn't be saved" : 'Saved');
-    if (rejected.length) setTimeout(refresh);
-    if (Object.keys(pending).length) retry = 50;
-  } catch {
-    sync('Offline, will sync');
-    retry = 15_000;
-  } finally {
-    sending = false;
-    if (retry) flushTimer = window.setTimeout(flush, retry);
-  }
-}
-async function refresh() {
-  if (sending) return;
-  const v = version;
-  try {
-    const res = await fetch('/api/consistency/state', { cache: 'no-store' });
-    if (res.status === 401) return location.reload();
-    if (res.ok) {
-      const server = await res.json();
-      if (v === version) {
-        state = apply(server, pending);
-        render();
-      }
-    }
-  } catch { /* offline: si continua con i dati che ci sono */ }
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) flush();
-  else refresh().then(flush);
-});
-addEventListener('online', flush);
-addEventListener('pageshow', (e) => { if (e.persisted) refresh(); }); // tornando indietro col browser
-addEventListener('focus', () => refresh()); // torni qui da un'altra finestra: magari hai cambiato qualcosa dal telefono
-setInterval(() => { if (!document.hidden) refresh(); }, 20_000);
 
 // ── STATO DELLA VISTA ────────────────────────────────────────
 let today = localDay();
@@ -130,8 +22,6 @@ const days = () => (wide.matches ? Array.from({ length: 7 }, (_, i) => addDays(w
 const PX = 0.8; // pixel per minuto: 48 all'ora
 const GUTTER = () => `${wide.matches ? '3rem' : '2.5rem'} repeat(${days().length}, minmax(0, 1fr))`;
 const SYMBOL = { task: '•', event: '○', note: '–' };
-// La challenge si segna solo oggi o ieri: il resto è storia
-const editable = () => day === today || day === addDays(today, -1);
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
 const strip = ({ id: _, ...e }: Item): Entry => e;
@@ -154,9 +44,7 @@ function render() {
   if (busy || pressing) { stale = true; return; }
   stale = false;
   const focus = (document.activeElement as HTMLElement | null)?.dataset?.f;
-  const s = streak(state, today);
-  renderChallenge(s);
-  renderYear(s);
+  renderTotals();
   renderWeek();
   renderBar();
   drawClock();
@@ -173,157 +61,23 @@ function free() {
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-const press = 'mt-2 h-11 w-full rounded-2xl border-b-4 px-4 text-base font-semibold transition-[transform,border-width] duration-75 active:translate-y-1 active:border-b-0 lg:mt-4 lg:h-14 lg:text-lg';
-function renderChallenge(s: ReturnType<typeof streak>) {
-  const c = challenge(day);
-  const done = kept(state, day);
-  const toGo = diffDays(day, START);
-  const early = today < START;
-  $('streak').textContent = String(early ? diffDays(today, START) : s.current);
-  $('streak').classList.toggle('lg:!text-7xl', s.current > 99); // tre cifre e la stella devono stare in riga
-  $('streak-name').textContent = early ? `${diffDays(today, START) === 1 ? 'day' : 'days'} to go` : 'day streak';
-  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i));
-  $('week').innerHTML = dots(week, s.frozen);
-  const l = level(s.current);
-  const from = l.n ? LEVELS[l.n - 1].at : 0;
-  $('level').textContent = early ? '' : l.name;
-  $('goal').style.width = `${l.next ? Math.max(4, ((s.current - from) / (l.next.at - from)) * 100) : 100}%`;
-  const late = !kept(state, today) && new Date().getHours() >= 18;
-  $('goal-text').textContent = early ? 'It begins on January 1.'
-    : late && s.current ? (s.freezesLeft ? 'Not done yet today. Skip it and a freeze goes.' : 'Not done yet today, and no freezes left.')
-    : `${l.next ? `${plural(l.next.at - s.current, 'day')} to ${l.next.name}. ` : ''}${plural(s.freezesLeft, 'freeze')} left.`;
-
-  const rel = { '-1': 'Yesterday', '0': 'Today', '1': 'Tomorrow' }[String(diffDays(today, day))];
-  $('day-name').textContent = rel ?? fmt(day, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('reps').textContent = String(c ? c.reps : 1);
-  $('move').textContent = c ? c.name : toGo > 0 ? 'push-up, on day one' : 'The year is over';
-  const can = !!c && editable();
-  const b = $('done');
-  b.hidden = !can && !early;
-  b.dataset.act = can ? 'done' : 'preview';
-  b.textContent = can ? (done ? 'Done ×' : 'Done') : 'Try it';
-  b.setAttribute('aria-pressed', String(done));
-  b.className = `${press} ${done ? 'border-white/10 bg-white/15 text-paper' : 'border-[#b8420a] bg-accent text-ink'}`;
-  $('status').hidden = can || early;
-  $('status').textContent = c ? (done ? 'Done.' : day > today ? 'Not yet.' : s.frozen.has(day) ? 'Missed, covered by a freeze.' : 'Missed.') : '';
+/** Quanto hai studiato: oggi e in questa settimana. */
+function renderTotals() {
   const all = allEntries(state);
   const monday = weekStart(day);
-  const sum = Array.from({ length: 7 }, (_, i) => studied(state, all, addDays(monday, i))).reduce((a, n) => a + n, 0);
-  $('time').textContent = `Studied ${hours(studied(state, all, day))} ${day === today ? 'today' : 'that day'}, ${hours(sum)} ${monday === weekStart(today) ? 'this' : 'that'} week.`;
-  if (!party.open) star?.set(s.current);
-  mascot?.mood(early || kept(state, today) ? 'happy' : late ? 'worried' : 'waiting');
-  $('stella-says').textContent = lines()[talk % lines().length];
+  const t = timer(); // anche i minuti che stanno passando adesso
+  const now = t ? Math.floor(elapsed(t) / 60_000) : 0;
+  const of = (d: string) => studied(state, all, d) + (t?.d === d ? now : 0);
+  const sum = Array.from({ length: 7 }, (_, i) => of(addDays(monday, i))).reduce((a, n) => a + n, 0);
+  $('time').innerHTML = `<b class="font-semibold text-paper">${hours(of(today))}</b> today<span class="mx-2 text-paper/25">/</span><b class="font-semibold text-paper">${hours(sum)}</b> ${monday === weekStart(today) ? 'this' : 'that'} week`;
 }
-/** I sette giorni come bollini: fatto, congelato, saltato, da fare. */
-const dots = (week: string[], frozen: Set<string>, fresh = '') => week.map((d) => {
-  const ok = kept(state, d);
-  const look = ok ? 'bg-accent text-ink' : frozen.has(d) ? 'border border-dashed border-paper/60 text-paper/80' : d === today ? 'border-2 border-paper/70' : 'bg-white/10 text-paper/40';
-  return `<span class="grid justify-items-center gap-1 text-[10px] text-paper/50" title="${fmt(d, { weekday: 'long' })}${ok ? ': done' : frozen.has(d) ? ': frozen' : ''}">${fmt(d, { weekday: 'narrow' })}<span class="grid h-7 w-7 place-items-center rounded-full text-sm font-semibold ${look} ${d === fresh ? 'fresh' : ''}">${ok ? '×' : frozen.has(d) ? '*' : ''}</span></span>`;
-}).join('');
-
-// ── LA MASCOTTE E LA FESTA ───────────────────────────────────
-let mascot: Mascot | null = null;
-let star: StreakStar | null = null;
-let talk = 0;
-/** Cosa dice Stella adesso: la prima frase dipende dalla giornata, le altre arrivano toccandola. */
-function lines() {
-  const s = streak(state, today);
-  const c = challenge(today);
-  const l = level(s.current);
-  return [
-    today < START ? "Hi, it's Stella. We start on January 1."
-      : !c ? 'What a year.'
-      : kept(state, today) ? 'Done. The star stays lit.'
-      : s.current ? `${c.reps} ${c.name} and the star stays lit.` : `${c.reps} ${c.name} and the star lights up.`,
-    "I'm Stella. I look after your star.",
-    l.next ? `${plural(l.next.at - s.current, 'more day')} and it grows.` : "It can't get any bigger.",
-    "Can't make it one day? A freeze covers you, twice a month.",
-  ];
-}
-const party = $<HTMLDialogElement>('party');
-const home = $('perch');
-import('./mascot').then(({ createMascot }) => {
-  mascot = createMascot($<HTMLCanvasElement>('mascot'));
-  render();
-}).catch(() => { $('mascot').hidden = true; });
-const spot = $('streak-star').parentElement!;
-import('./streak-star').then(({ createStreakStar }) => {
-  star = createStreakStar($<HTMLCanvasElement>('streak-star'));
-  render();
-}).catch(() => { $('streak-star').hidden = true; }); // senza WebGL resta tutto il resto
-
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function celebrate(n: number, d: string, trial = false) {
-  const now = level(n);
-  const hit = now.n > level(n - 1).n;
-  $('party-count').textContent = String(calm ? n : n - 1);
-  $('party-name').textContent = 'day streak';
-  $('party-text').textContent = trial ? 'This is what every day will look like.' : hit ? (n === 1 ? 'The star is lit.' : `The star grew. It's a ${now.name} now.`) : now.next ? `${plural(now.next.at - n, 'day')} to ${now.next.name}.` : 'As bright as it gets.';
-  $('party-week').innerHTML = trial ? '' : dots(Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)), streak(state, today).frozen, d);
-  $('party-perch').append($('mascot'));
-  $('party-star').append($('streak-star'));
-  party.showModal();
-  star?.set(calm ? n : n - 1, true);
-  mascot?.cheer(true);
-  if (calm) return;
-  setTimeout(() => {
-    $('party-count').textContent = String(n);
-    star?.set(n);
-    $('party-count').animate([{ transform: 'scale(.5)' }, { transform: 'scale(1.25)', offset: 0.45 }, { transform: 'scale(1)' }], { duration: 520, easing: 'cubic-bezier(.2,1.4,.4,1)' });
-    navigator.vibrate?.(hit ? [30, 40, 30, 40, 60] : 30);
-    burst(hit ? 90 : 42);
-  }, 480);
-}
-function burst(count: number) { // scintille che schizzano dalla stella
-  const box = $('party-burst');
-  const from = $('party-star').getBoundingClientRect();
-  for (let i = 0; i < count; i++) {
-    const s = document.createElement('i');
-    const size = 8 + Math.random() * 18;
-    const tone = ['#ff6a1a', '#ffb02e', '#ffe0a3', '#fff'][i % 4];
-    s.style.cssText = `position:absolute;left:${from.left + from.width / 2}px;top:${from.top + from.height / 2}px;width:${size}px;height:${size}px;background:${tone};${i % 3 ? 'clip-path:polygon(50% 0,62% 36%,100% 38%,70% 60%,81% 96%,50% 75%,19% 96%,30% 60%,0 38%,38% 36%)' : 'border-radius:50%'}`;
-    box.append(s);
-    const a = Math.random() * Math.PI * 2;
-    const far = 140 + Math.random() * Math.min(innerWidth, 900) * 0.5;
-    const [x, y] = [Math.cos(a) * far, Math.sin(a) * far * 0.7 - 120];
-    s.animate([
-      { transform: 'translate(-50%,-50%) scale(0)', opacity: 1 },
-      { transform: `translate(${x}px,${y}px) rotate(${Math.random() * 400}deg) scale(1)`, opacity: 1, offset: 0.45, easing: 'cubic-bezier(.4,0,1,1)' },
-      { transform: `translate(${x * 1.25}px,${y + innerHeight * 0.8}px) rotate(${Math.random() * 900}deg) scale(.7)`, opacity: 0 },
-    ], { duration: 1900 + Math.random() * 1300, easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = () => s.remove();
-  }
-}
-party.addEventListener('click', () => party.close());
-party.addEventListener('close', () => {
-  home.append($('mascot'));
-  spot.append($('streak-star'));
-  mascot?.cheer(false);
-  star?.set(streak(state, today).current, true);
-  $('party-burst').replaceChildren();
-});
-
-// L'anno: passato = fatto o no, futuro = più chiaro dove hai già impegni. Un tocco porta lì.
-function renderYear(s: ReturnType<typeof streak>) {
-  const all = allEntries(state).filter((e) => (e.s ?? 0) < 2);
-  const count: Record<string, number> = {};
-  for (const e of all) if (!e.w) count[e.d] = (count[e.d] ?? 0) + 1;
-  const series = all.filter((e) => e.w);
-  const first = weekStart(START);
-  const here = weekStart(day);
-  $('year').innerHTML = Array.from({ length: 53 }, (_, w) => {
-    const from = addDays(first, w * 7);
-    const inWeek = Array.from({ length: 7 }, (_, i) => addDays(from, i));
-    const starts = inWeek.find((d) => d.endsWith('-01') && d.startsWith('2027'));
-    return `<div class="min-w-0 flex-1"><p class="h-4 w-0 whitespace-nowrap text-[10px] leading-none text-paper/50">${starts ? fmt(starts, { month: wide.matches ? 'short' : 'narrow' }) : ''}</p>
-      <div class="grid gap-px rounded-[3px] sm:gap-[3px] ${from === here ? 'outline outline-1 outline-offset-1 outline-paper/60' : ''}">${inWeek.map((d) => {
-        const c = challenge(d);
-        const busyness = d >= today ? (count[d] ?? 0) + series.filter((e) => occursOn(e, d)).length : 0;
-        const look = !c ? (d === today ? 'bg-white/20' : 'bg-white/[0.03]') : kept(state, d) ? 'bg-accent' : s.frozen.has(d) ? 'bg-accent/35'
-          : d < today ? 'bg-white/20' : ['bg-white/[0.07]', 'bg-white/25', 'bg-white/40'][busyness] ?? 'bg-white/55';
-        const name = `${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}${c ? `: ${c.reps} ${c.name}` : ''}${kept(state, d) ? ', done' : s.frozen.has(d) ? ', frozen' : ''}${busyness ? `, ${busyness} planned` : ''}`;
-        return `<button tabindex="-1" data-act="open" data-d="${d}" title="${name}" aria-label="${name}" class="aspect-square w-full rounded-[1px] sm:rounded-[2px] lg:h-3 lg:aspect-auto ${look} ${d === today ? 'ring-1 ring-paper' : ''}"></button>`;
-      }).join('')}</div></div>`;
-  }).join('');
+/** La challenge di Stella: una riga sola, e solo per chi ne ha una. */
+function star(d: string) {
+  const c = d <= today ? challenge(state, d) : null;
+  if (!c) return '';
+  const on = kept(state, d);
+  const can = d >= addDays(today, -1); // si segna solo oggi o ieri: il resto è storia
+  return `<button data-act="keep" data-d="${d}" data-f="k-${d}" ${can ? '' : 'disabled'} aria-pressed="${on}" class="flex w-full items-start rounded-lg text-left text-sm leading-5 ${can ? 'hover:bg-white/5' : ''} ${on ? 'text-paper/45' : can ? '' : 'text-paper/30'}"><svg viewBox="0 0 24 24" class="m-1.5 h-4 w-4 shrink-0 lg:mx-1 ${on ? 'text-accent' : 'text-paper/40'}" aria-hidden="true"><path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6-4.5-4.1 6-.7z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg><span class="min-w-0 py-1 [overflow-wrap:anywhere]">${esc(c)}</span></button>`;
 }
 
 const markOf = (e: Item) => (e.k !== 'task' ? SYMBOL[e.k] : ['•', '×', '>', '–'][e.s ?? 0]);
@@ -338,9 +92,9 @@ function renderWeek() {
   $('month-name').textContent = fmt(day, { month: wide.matches ? 'long' : 'short', year: 'numeric' });
   $('heads').innerHTML = (wide.matches ? '<span></span>' : '') + week.map((d) => {
     const on = d === day;
-    const dot = kept(state, d) ? 'bg-accent' : !wide.matches && entriesOn(all, d).length ? 'bg-paper/40' : 'bg-transparent';
+    const full = Math.min(100, (studied(state, all, d) / 240) * 100); // quattro ore riempiono la barra
     return `<button data-act="open" data-d="${d}" data-f="h-${d}" ${on ? 'aria-current="date"' : ''} aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}" class="flex flex-col items-center gap-1 pb-2 text-xs ${d === today ? 'text-accent' : 'text-paper/60'} lg:flex-row lg:justify-center lg:gap-2 lg:text-sm">
-      ${fmt(d, { weekday: wide.matches ? 'short' : 'narrow' })}<span class="flex h-8 w-8 items-center justify-center rounded-full text-base lining-nums ${on ? (d === today ? 'bg-accent text-ink' : 'bg-white/20 text-paper') : ''}">${+d.slice(8)}</span><span class="h-1 w-1 rounded-full ${dot}"></span></button>`;
+      ${fmt(d, { weekday: wide.matches ? 'short' : 'narrow' })}<span class="flex h-8 w-8 items-center justify-center rounded-full text-base lining-nums ${on ? (d === today ? 'bg-accent text-ink' : 'bg-white/20 text-paper') : ''}">${+d.slice(8)}</span><span class="h-1 w-7 overflow-hidden rounded-full ${full ? 'bg-white/10' : !wide.matches && entriesOn(all, d).length ? 'bg-white/15' : ''} lg:w-10" title="Studied ${hours(studied(state, all, d))}"><span class="block h-full rounded-full bg-accent" style="width:${full}%"></span></span></button>`;
   }).join('');
 
   // Senza orario: i task del giorno, come sul taccuino
@@ -348,6 +102,7 @@ function renderWeek() {
   $('tray').style.gridTemplateColumns = GUTTER();
   $('tray').innerHTML = `<span class="py-2.5 text-center text-[10px] text-paper/40">bullet<br>list</span>` + list.map((d) => `
     <div data-tray="${d}" class="min-w-0 border-l border-white/[0.07] p-1">
+      ${star(d)}
       <ul>${entriesOn(all, d).filter((e) => !e.t).map((e) => `
         <li data-e="${e.id}" data-day="${d}" class="flex items-start rounded-lg text-sm hover:bg-white/5 ${picked(e, d)}">${bullet(e, 'h-9 w-7 text-lg lg:h-7 lg:w-6')}
           <button data-act="pick" data-id="${e.id}" data-day="${d}" data-f="e-${e.id}" class="min-w-0 flex-1 py-2 pr-1 text-left leading-5 [overflow-wrap:anywhere] lg:py-1 ${e.s ? 'text-paper/40' : ''} ${e.s === 1 || e.s === 3 ? 'line-through' : ''} ${e.k === 'note' ? 'italic text-paper/70' : ''}">${esc(e.x)}</button></li>`).join('')}</ul>
@@ -440,10 +195,39 @@ function drawClock() {
   document.title = t ? `${clock(t)} ${running()?.x ?? 'Study'}` : title;
   // La barra del timer si vede sempre, anche guardando un altro giorno: Stop è sempre a portata
   $('running').hidden = !t;
-  if (!t) return;
+  if (!t) { if (focus.open) focus.close(); return; }
+  drawFocus(t);
   $('running-name').textContent = running()?.x ?? 'Study';
   for (const el of document.querySelectorAll('[data-clock]')) el.textContent = clock(t);
 }
+
+// ── A SCHERMO INTERO ─────────────────────────────────────────
+// Solo il tempo e ciò che stai studiando. Lo schermo resta acceso finché è aperto.
+const focus = $<HTMLDialogElement>('focus');
+let lock: { release(): Promise<void> } | null = null;
+function drawFocus(t: Timer) {
+  if (!focus.open) return;
+  const e = running();
+  const plan = e?.pl ?? e?.n ?? 60;
+  const min = elapsed(t) / 60_000 + (e?.r ?? 0);
+  const p = Math.min(1, min / plan);
+  $('focus-name').textContent = e?.x ?? 'Study';
+  $('focus-left').textContent = min < plan ? `${hours(Math.ceil(plan - min))} to go` : `${hours(Math.floor(min - plan))} past the plan`;
+  $('focus-ring').style.strokeDashoffset = String(1 - p);
+  focus.style.setProperty('--p', p.toFixed(3));
+}
+async function wakeLock() {
+  try { lock = focus.open && !document.hidden ? await navigator.wakeLock.request('screen') : null; } catch { /* non supportato: pazienza */ }
+}
+function openFocus() {
+  if (!timer() || focus.open) return;
+  focus.showModal();
+  drawClock();
+  wakeLock();
+}
+focus.addEventListener('close', () => { lock?.release().catch(() => {}); lock = null; });
+document.addEventListener('visibilitychange', wakeLock);
+
 let minute = -1;
 function tick() {
   const now = localDay();
@@ -549,7 +333,8 @@ function detail() {
   input.focus();
 }
 document.addEventListener('keydown', (k) => {
-  if (busy || party.open || (k.target as HTMLElement).closest('input')) return;
+  if (busy || focus.open || (k.target as HTMLElement).closest('input')) return;
+  if (k.key === 'f' && !k.metaKey && !k.ctrlKey && !k.altKey && timer()) { k.preventDefault(); return openFocus(); }
   if ((k.metaKey || k.ctrlKey) && k.key === 'z' && undo) { k.preventDefault(); return actions.undo($('say')); }
   if (!sel || k.metaKey || k.ctrlKey || k.altKey) return;
   const e = find(sel.id);
@@ -851,35 +636,16 @@ const actions: Record<string, (b: HTMLElement) => void> = {
   rest: () => remove(find(sel!.id), 'rest', sel!.on),
   all: () => remove(find(sel!.id), 'all', sel!.on),
   undo: () => { if (undo) { const p = undo; undo = null; $('say').textContent = ''; set(p); } },
-  done: () => {
-    const on = kept(state, day);
-    set({ [`done:${day}`]: on ? null : 1 });
-    if (!on) celebrate(streak(state, today).current, day);
-  },
-  preview: () => celebrate(1, today, true),
-  pet: () => {
-    mascot?.pet();
-    talk++;
-    const t = lines()[talk % lines().length];
-    $('stella-says').textContent = t;
-    if (!$('stella-says').offsetWidth) say(t); // sul telefono non c'è posto per il fumetto
-  },
+  keep: (b) => { const k = `done:${b.dataset.d!}`; set({ [k]: state[k] ? null : 1 }); },
+  focus: () => openFocus(),
+  shrink: () => focus.close(),
+  jump: () => { const i = $<HTMLInputElement>('jump'); i.value = day; try { i.showPicker(); } catch { i.focus(); } },
   start: (b) => { // uno alla volta: quello in corso si ferma da sé
     const p = stopTimer();
     if (p) set({ ...p, timer: { at: Date.now(), d: today, id: b.dataset.id! } });
   },
   stop: () => { stop(); },
-  signout: async () => {
-    await flush();
-    if (Object.keys(pending).length && !confirm("Some changes haven't reached the server. Sign out and lose them?")) return;
-    try {
-      const res = await fetch('/api/consistency/session', { method: 'DELETE' });
-      if (!res.ok) throw new Error();
-      for (const k of queues()) localStorage.removeItem(k);
-      if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('polaris-')) await caches.delete(k);
-      location.reload();
-    } catch { sync("Couldn't sign out. Try again online."); }
-  },
+  signout: () => { signOut(); },
 };
 $('y27').addEventListener('click', (ev) => {
   if (swallow) { swallow = false; return; }
@@ -891,6 +657,7 @@ $('y27').addEventListener('click', (ev) => {
   if (col && target === col) write(col.dataset.col!, Math.min(1380, Math.floor(minuteAt(col, ev.clientY) / 30) * 30));
 });
 
+$<HTMLInputElement>('jump').addEventListener('change', (ev) => { const v = (ev.target as HTMLInputElement).value; if (v) { day = v; render(); } });
 $<HTMLInputElement>('file').addEventListener('change', async (ev) => {
   const input = ev.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -921,6 +688,7 @@ function toNow() {
   const m = days().includes(today) ? minuteOf(Date.now()) - 120 : 480;
   $('scroll').scrollTop = Math.max(0, m * PX);
 }
+watch(render);
 wide.addEventListener('change', render);
 addEventListener('resize', placeNow);
 render();

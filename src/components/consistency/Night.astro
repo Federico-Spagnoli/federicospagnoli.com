@@ -1,0 +1,13 @@
+---
+// Il falò come sfondo, per chi non è ancora entrato. `n`: quanti pinguini.
+interface Props { n: number; lit?: boolean; class?: string }
+const { n, lit = false } = Astro.props;
+---
+<canvas id="night" data-n={n} data-lit={lit ? '1' : undefined} class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+<script>
+  import { createCamp } from '../../lib/consistency/camp';
+  import { cleanLook } from '../../lib/consistency/looks';
+  const LOOKS = [{ hat: 'beanie', tone: 'blue', neck: 'scarf' }, { tone: 'orange', neck: 'scarf' }, { hat: 'headphones', tone: 'green', neck: 'none' }, { face: 'glasses', tone: 'pink', neck: 'bow' }];
+  const c = document.getElementById('night') as HTMLCanvasElement;
+  try { createCamp(c, () => {}).set(LOOKS.slice(0, +c.dataset.n!).map((l, i) => ({ id: String(i), look: cleanLook(l), asleep: false })), !!c.dataset.lit); } catch { c.hidden = true; }
+</script>

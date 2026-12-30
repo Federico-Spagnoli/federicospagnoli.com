@@ -13,7 +13,7 @@ const post = (sub: PushSubscription) => fetch('/api/consistency/push', {
 /** All'avvio: registra il service worker e, se i promemoria erano attivi, aggiorna iscrizione e fuso. */
 export async function wake() {
   if (!('serviceWorker' in navigator)) return;
-  reg = await navigator.serviceWorker.register('/polaris-sw.js', { scope: '/labs/polaris' });
+  reg = await navigator.serviceWorker.register('/polaris-sw.js', { scope: '/labs/' });
   if (!('PushManager' in window) || Notification.permission !== 'granted') return;
   const sub = await reg.pushManager.getSubscription();
   if (sub) server = !!(await (await post(sub)).json()).scheduled;
@@ -27,7 +27,7 @@ export async function enable(): Promise<string> {
   }
   if ((await Notification.requestPermission()) !== 'granted') return 'Notifications are blocked. Allow them for this site in the browser settings.';
   try {
-    reg ??= await navigator.serviceWorker.register('/polaris-sw.js', { scope: '/labs/polaris' });
+    reg ??= await navigator.serviceWorker.register('/polaris-sw.js', { scope: '/labs/' });
     const { key } = await (await fetch('/api/consistency/push')).json();
     const sub = (await reg.pushManager.getSubscription())
       ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));
@@ -48,7 +48,7 @@ export function check(all: Item[], d: string, m: number) {
     const key = `y27-sent:${r.key}`;
     if (localStorage.getItem(key)) continue;
     localStorage.setItem(key, d);
-    reg.showNotification(r.title, { body: r.body, tag: r.key, icon: '/polaris-192.png' });
+    reg.showNotification(r.title, { body: r.body, tag: r.key, icon: '/study-192.png' });
   }
   for (const k of Object.keys(localStorage)) if (k.startsWith('y27-sent:') && localStorage.getItem(k)! < d) localStorage.removeItem(k);
 }

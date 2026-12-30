@@ -1,20 +1,19 @@
 // ─────────────────────────────────────────────────────────────
-//  /labs/polaris: tutte le regole, senza DOM né server.
+//  Polaris (studio) e Stella (challenge): tutte le regole, senza DOM né server.
 //  I dati sono una mappa piatta chiave → valore, così PC e telefono
 //  si sovrascrivono solo sul singolo campo e mai sull'intera giornata.
 //
 //    e:<id>          voce del journal
-//    done:<data>     1 se l'esercizio del giorno è fatto
+//    challenge       la challenge scelta in Stella, se c'è
+//    done:<data>     1 se quel giorno la challenge è fatta
 //    timer           il blocco di studio in corso
 //    study:<data>, log:<id>   minuti e sessioni del vecchio timer, solo da leggere
 // ─────────────────────────────────────────────────────────────
 
-export const START = '2027-01-01';
-export const END = '2027-12-31';
 export const FREEZES_PER_MONTH = 2;
 export const MAX_TASKS = 3; // task senza orario, per giorno
 
-export type Value = string | number | Entry | Timer | Log;
+export type Value = string | number | Entry | Timer | Log | Challenge;
 export type State = Record<string, Value>;
 
 export type Entry = {
@@ -39,21 +38,27 @@ export type Log = { d: string; a: number; m: number }; // giorno, minuto d'inizi
 export type Timer = { at: number; d: string; id?: string }; // ora d'inizio, giorno, blocco
 
 // ── LA CHALLENGE ─────────────────────────────────────────────
-// Un solo esercizio al giorno, a rotazione. Ogni volta che torna, +1 ripetizione.
-export const MOVES = [
-  ['push-up', 'push-ups'],
-  ['dip', 'dips'],
-  ['pull-up', 'pull-ups'],
-  ['pistol squat', 'pistol squats'],
-] as const;
-
-/** L'esercizio del giorno, deciso solo dalla data. null fuori dal 2027. */
-export function challenge(d: string) {
-  if (d < START || d > END) return null;
-  const n = diffDays(START, d);
-  const reps = Math.floor(n / MOVES.length) + 1;
-  return { reps, name: MOVES[n % MOVES.length][reps === 1 ? 0 : 1] };
+/** `from`: primo giorno di questa challenge. `since`: primo giorno in assoluto, resta anche cambiandola. */
+export type Challenge = { x: string; p?: 'classic'; from: string; since: string };
+export type Step = { n: number; x: string };
+// La classica: un esercizio al giorno, a rotazione. Finito il giro, una ripetizione in più.
+const ROUND: [string, string][] = [['push-up', 'push-ups'], ['dip', 'dips'], ['pull-up', 'pull-ups'], ['squat', 'squats']];
+const CARDIO_EVERY = 2; // giorni
+export const myChallenge = (s: State) => s.challenge as Challenge | undefined;
+const running = (s: State, d: string) => { const c = myChallenge(s); return c && d >= c.from ? c : null; };
+/** La classica di quel giorno, esercizio per esercizio. null se la challenge è scritta da te. */
+export function plan(s: State, d: string): Step[] | null {
+  const c = running(s, d);
+  return c?.p ? classic(diffDays(c.from, d)) : null;
 }
+export function classic(day: number): Step[] { // day: 0 il primo giorno
+  const n = Math.floor(day / ROUND.length) + 1;
+  const [one, many] = ROUND[day % ROUND.length];
+  const out = [{ n, x: n === 1 ? one : many }];
+  return day % CARDIO_EVERY ? out : [...out, { n, x: 'min cardio' }];
+}
+/** Cosa c'è da fare quel giorno, in una riga. null se non c'è una challenge, o non era ancora iniziata. */
+export const challenge = (s: State, d: string) => plan(s, d)?.map((e) => `${e.n} ${e.x}`).join(', ') ?? running(s, d)?.x ?? null;
 
 // ── DATE (stringhe YYYY-MM-DD, senza problemi di fuso) ───────
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -69,7 +74,7 @@ export const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(+utc
 export const num = (s: State, key: string) => (typeof s[key] === 'number' ? (s[key] as number) : 0);
 
 // ── GIORNATA E STREAK ────────────────────────────────────────
-export const kept = (s: State, d: string) => !!challenge(d) && !!s[`done:${d}`];
+export const kept = (s: State, d: string) => !!challenge(s, d) && !!s[`done:${d}`];
 
 /**
  * La streak non viene mai salvata: si ricalcola dai giorni. Così, se la sera
@@ -81,8 +86,7 @@ export function streak(s: State, today: string) {
   let best = 0;
   const frozen = new Set<string>();
   const used: Record<string, number> = {};
-  const last = today < END ? today : END;
-  for (let d = START; d <= last; d = addDays(d, 1)) {
+  for (let d = myChallenge(s)?.from ?? '9'; d <= today; d = addDays(d, 1)) {
     const month = d.slice(0, 7);
     if (kept(s, d)) best = Math.max(best, ++current);
     else if (d === today) break; // la giornata non è ancora finita
@@ -92,6 +96,29 @@ export function streak(s: State, today: string) {
     } else current = 0;
   }
   return { current, best, frozen, freezesLeft: FREEZES_PER_MONTH - (used[today.slice(0, 7)] ?? 0) };
+}
+
+/** Un amico intorno al falò: da quando conta, i giorni fatti, le pause [da, a]. */
+export type Mate = { from: string; done: (d: string) => boolean; away: [string, string?][] };
+export const isAway = (m: Mate, d: string) => m.away.some(([a, b]) => d >= a && (!b || d <= b));
+/**
+ * La serie di gruppo: un giorno conta se tutti hanno fatto la loro challenge.
+ * Servono almeno due persone; chi è in pausa non conta. Due salvataggi al mese, condivisi.
+ */
+export function groupStreak(mates: Mate[], today: string) {
+  const used: Record<string, number> = {};
+  const starts = mates.map((m) => m.from).sort();
+  let current = 0;
+  for (let d = starts[1] ?? '9'; d <= today; d = addDays(d, 1)) {
+    const here = mates.filter((m) => m.from <= d && !isAway(m, d));
+    const month = d.slice(0, 7);
+    if (here.length < 2) continue;
+    if (here.every((m) => m.done(d))) current++;
+    else if (d === today) break;
+    else if (current > 0 && (used[month] ?? 0) < FREEZES_PER_MONTH) used[month] = (used[month] ?? 0) + 1;
+    else current = 0;
+  }
+  return { current, freezesLeft: FREEZES_PER_MONTH - (used[today.slice(0, 7)] ?? 0) };
 }
 
 // La stella della serie: si accende il primo giorno e a ogni livello è più grande.

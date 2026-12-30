@@ -49,6 +49,8 @@ async function run([name, key, ...args]: Arg[]) {
   let out: unknown = null;
   switch (name) {
     case 'HGETALL': return Object.entries(db.hash[k] ?? {}).flat();
+    case 'HLEN': return Object.keys(db.hash[k] ?? {}).length;
+    case 'HGET': return db.hash[k]?.[String(args[0])] ?? null;
     case 'HSET':
       db.hash[k] ??= {};
       out = String(args[0]) in db.hash[k] ? 0 : 1;
@@ -63,7 +65,7 @@ async function run([name, key, ...args]: Arg[]) {
       break;
     }
     case 'GET': return live?.v ?? null;
-    case 'DEL': out = live ? 1 : 0; delete db.kv[k]; break;
+    case 'DEL': out = live || db.hash[k] ? 1 : 0; delete db.kv[k]; delete db.hash[k]; break;
     case 'INCR':
       db.kv[k] = { v: String(Number(live?.v ?? 0) + 1), exp: live?.exp ?? Infinity };
       out = Number(db.kv[k].v);

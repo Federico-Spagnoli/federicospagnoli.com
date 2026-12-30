@@ -9,8 +9,8 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
   const code = (await body(request))?.code;
   if (typeof code !== 'string' || code.length > 200) return json({ error: 'Bad request' }, 400);
   const result = await checkCode(code, clientAddress);
-  if (result !== 'ok') return json({ error: result }, result === 'wait' ? 429 : 401);
-  startSession(cookies);
+  if (typeof result === 'string') return json({ error: result }, result === 'wait' ? 429 : 401);
+  startSession(cookies, result.uid);
   return json({ ok: true });
 };
 

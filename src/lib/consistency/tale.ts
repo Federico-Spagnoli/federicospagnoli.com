@@ -27,7 +27,7 @@ function start(star: ReturnType<typeof createStar>, canvas: HTMLElement) {
     last = now;
     y += (scrollY - y) * (1 - Math.exp(-dt * 9)); // un filo di ritardo sullo scorrimento: è ciò che lo rende morbido
     const box = tale.getBoundingClientRect();
-    if (!w || box.top > h || box.bottom < 0) return;
+    if (!w || box.top >= h || box.bottom <= 0) return;
     const lag = y - scrollY;
     px += (mx - px) * (1 - Math.exp(-dt * 4));
     py += (my - py) * (1 - Math.exp(-dt * 4));

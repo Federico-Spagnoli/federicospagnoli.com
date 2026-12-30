@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importIcs } from '../src/lib/consistency/ics.ts';
-import { due, level, finish, studied, lanes, addDays, challenge, streak, parseLine, occursOn, kept, weekStart, isDay, type State } from '../src/lib/consistency/core.ts';
+import { due, groupStreak, level, finish, studied, lanes, addDays, challenge, streak, parseLine, occursOn, kept, weekStart, isDay, type State } from '../src/lib/consistency/core.ts';
 
+const C = { x: 'Read 10 pages', from: '2027-01-01', since: '2027-01-01' };
 const fill = (s: State, d: string) => { s[`done:${d}`] = 1; };
 const run = (days: number[]) => {
-  const s: State = {};
+  const s: State = { challenge: C };
   for (const n of days) fill(s, addDays('2027-01-01', n - 1));
   return s;
 };
@@ -25,23 +26,34 @@ test('freezes come back with the new month and are not wasted on a zero streak',
   assert.equal(streak(run([1, 2, 4, 6]), '2027-02-01').freezesLeft, 2);
   assert.equal(streak({}, '2027-01-20').freezesLeft, 2);
 });
-test('nothing counts before 2027, and the year closes on Dec 31', () => {
-  const s: State = {};
-  fill(s, '2026-12-30');
-  assert.equal(streak(s, '2026-12-30').current, 0);
-  const full = run(Array.from({ length: 365 }, (_, i) => i + 1));
-  assert.equal(streak(full, '2028-02-10').current, 365);
+test('nothing counts before the challenge starts, or without one', () => {
+  const s: State = { 'done:2026-12-31': 1, 'done:2027-01-01': 1 };
+  assert.equal(streak(s, '2027-01-02').current, 0);
+  assert.equal(streak({ ...s, challenge: C }, '2027-01-02').current, 1);
+  assert.equal(streak({ challenge: { ...C, from: '2027-12-30' }, 'done:2027-12-30': 1, 'done:2027-12-31': 1, 'done:2028-01-01': 1 }, '2028-01-01').current, 3); // attraversa l'anno
 });
 test('study does not replace the challenge', () => {
-  assert.equal(kept({ 'study:2027-01-01': 300 }, '2027-01-01'), false);
+  assert.equal(kept({ challenge: C, 'study:2027-01-01': 60 }, '2027-01-01'), false);
 });
-test('one exercise a day, +1 every time it comes back', () => {
-  const list = Array.from({ length: 8 }, (_, i) => challenge(addDays('2027-01-01', i))!).map((c) => `${c.reps} ${c.name}`);
-  assert.deepEqual(list, ['1 push-up', '1 dip', '1 pull-up', '1 pistol squat', '2 push-ups', '2 dips', '2 pull-ups', '2 pistol squats']);
-  assert.deepEqual(challenge('2027-12-30'), { reps: 91, name: 'pistol squats' });
-  assert.deepEqual(challenge('2027-12-31'), { reps: 92, name: 'push-ups' });
-  assert.equal(challenge('2026-12-31'), null);
-  assert.equal(challenge('2028-01-01'), null);
+test('classic: one exercise a day in turn, +1 after each round, cardio every other day', () => {
+  const s: State = { challenge: { ...C, p: 'classic' } };
+  const on = (n: number) => challenge(s, addDays('2027-01-01', n));
+  assert.deepEqual([0, 1, 2, 3].map(on), ['1 push-up, 1 min cardio', '1 dip', '1 pull-up, 1 min cardio', '1 squat']);
+  assert.deepEqual([4, 5, 6, 7].map(on), ['2 push-ups, 2 min cardio', '2 dips', '2 pull-ups, 2 min cardio', '2 squats']);
+  assert.equal(on(364), '92 push-ups, 92 min cardio');
+  assert.equal(on(-1), null);
+  assert.equal(challenge({ challenge: C }, '2027-03-01'), 'Read 10 pages');
+});
+test('the fire: everyone or nobody, two shared saves a month, breaks do not count', () => {
+  const D = (n: number) => addDays('2027-01-01', n - 1);
+  const mate = (days: number[], away: [string, string?][] = [], from = 1) => ({ from: D(from), done: (d: string) => days.some((n) => D(n) === d), away });
+  assert.deepEqual(groupStreak([mate([1, 2, 3]), mate([1, 2, 3])], D(3)), { current: 3, freezesLeft: 2 });
+  assert.equal(groupStreak([mate([1, 2, 3]), mate([1, 2])], D(3)).current, 2); // oggi manca uno: non si perde nulla
+  assert.deepEqual(groupStreak([mate([1, 2, 3, 4]), mate([1, 3, 4])], D(4)), { current: 3, freezesLeft: 1 });
+  assert.equal(groupStreak([mate([1, 2, 3, 4, 5]), mate([1, 5])], D(5)).current, 1); // tre saltati: si riparte
+  assert.equal(groupStreak([mate([1, 2, 3]), mate([1, 2, 3]), mate([1], [[D(2)]])], D(3)).current, 3); // in pausa
+  assert.equal(groupStreak([mate([1, 2, 3])], D(3)).current, 0); // da soli non è un gruppo
+  assert.equal(groupStreak([mate([1, 2, 3]), mate([3], [], 3)], D(3)).current, 1); // conta da quando si è in due
 });
 test('weekly entries respect start, end and skips', () => {
   const e = { d: '2027-01-04', k: 'event' as const, x: 'Lecture', w: true, until: '2027-03-29', skip: ['2027-01-18'], o: 1 };

@@ -11,6 +11,28 @@ for (const card of document.querySelectorAll<HTMLElement>('[data-card]')) { // u
 }
 
 const root = document.documentElement;
+
+// Le anteprime dei progetti: l'immagine cresce dalla scheda fino a riempire la finestra
+for (const card of document.querySelectorAll<HTMLAnchorElement>('[data-show]')) {
+  const box = document.getElementById(`show-${card.dataset.show}`) as HTMLDialogElement;
+  const [small, large] = [card.querySelector('img')!, box.querySelector('img')!];
+  const move = (from: HTMLElement, to: HTMLElement, change: () => void) => {
+    if (!document.startViewTransition || !root.classList.contains('motion')) return change();
+    from.style.viewTransitionName = 'preview';
+    document.startViewTransition(() => { from.style.viewTransitionName = ''; to.style.viewTransitionName = 'preview'; change(); })
+      .finished.finally(() => { to.style.viewTransitionName = ''; });
+  };
+  const shut = () => { if (box.open) move(large, small, () => box.close()); };
+  card.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return; // chi vuole una scheda nuova la ottiene
+    e.preventDefault();
+    large.loading = 'eager';
+    large.decode().catch(() => {}).then(() => { if (!box.open) move(small, large, () => box.showModal()); });
+  });
+  box.addEventListener('cancel', (e) => { e.preventDefault(); shut(); });
+  box.addEventListener('click', (e) => { if (e.target === box || (e.target as HTMLElement).closest('[data-close]')) shut(); });
+}
+
 if (root.classList.contains('motion')) {
   const $ = (id: string) => document.getElementById(id)!;
   const [stage, scene, line, text] = [$('open'), $('scene'), $('line'), $('words')];

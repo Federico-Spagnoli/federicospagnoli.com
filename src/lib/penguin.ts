@@ -3,8 +3,8 @@
 // dalla scheda grafica punto per punto, quindi i bordi restano netti a ogni misura.
 // Alto da -1 a 1, guarda verso di noi (+z).
 import {
-  BufferAttribute, BufferGeometry, Color, CustomBlending, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, OneFactor,
-  SphereGeometry, Vector3, ZeroFactor, type Quaternion,
+  BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CustomBlending, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, OneFactor, SphereGeometry, TorusGeometry, Vector3, ZeroFactor, type Quaternion,
 } from 'three';
 
 type Field = (x: number, y: number, z: number) => number;
@@ -99,7 +99,6 @@ function sculpt(f: Field, min: number[], max: number[], step: number) {
 // ── COLORI ───────────────────────────────────────────────────
 const SKIN = { metalness: 0, roughness: 0.62, clearcoat: 0.12, clearcoatRoughness: 0.5, sheen: 0.6, sheenRoughness: 0.45, sheenColor: new Color(0.3, 0.34, 0.45) };
 // Il pelo: tanti strati sottili uno sopra l'altro, ognuno con meno ciuffi del precedente
-const LAYERS = 18;
 const FUR = `
   vec3 g = vP * 62.; vec3 id = floor(g);
   float hair = hash(id);
@@ -112,7 +111,7 @@ const FUR = `
   }
   diffuseColor.rgb = diffuseColor.rgb * mix(.8, 1.12, vL) * (.94 + hair * .12) + vL * hair * vec3(.012, .013, .017);`;
 /** Materiale che decide il colore dalla posizione. `turn` gira la testa senza muovere il corpo. */
-function painted(paint: string, turn?: { value: Vector3 }, fur = 0) {
+function painted(paint: string, turn?: { value: Vector3 }, fur = 0, layers = 18) {
   const m = new MeshPhysicalMaterial(SKIN);
   if (fur) { // punte sfumate, senza bucare la trasparenza dello sfondo
     m.alphaToCoverage = true;
@@ -134,7 +133,7 @@ function painted(paint: string, turn?: { value: Vector3 }, fur = 0) {
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         float wN = smoothstep(-.2, .24, position.y); objectNormal = neck(objectNormal, vec3(0.), wN);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vP = position; vL = ${fur ? `float(gl_InstanceID) / ${LAYERS}.` : '0.'};
+        vP = position; vL = ${fur ? `float(gl_InstanceID) / ${layers}.` : '0.'};
         transformed += (normal + vec3(0., -.5, 0.) * vL) * vL * ${fur.toFixed(3)};
         transformed = neck(transformed, vec3(0., .06, 0.), smoothstep(-.2, .24, position.y));`);
     s.fragmentShader = s.fragmentShader
@@ -149,7 +148,7 @@ function painted(paint: string, turn?: { value: Vector3 }, fur = 0) {
         float rim = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 3.);
         totalEmissiveRadiance += rim * mix(vec3(.16, .19, .27), diffuseColor.rgb * .5, step(.1, diffuseColor.r));`);
   };
-  m.customProgramCacheKey = () => paint + fur;
+  m.customProgramCacheKey = () => paint + fur + layers;
   return m;
 }
 const BLACK = 'vec3(.011, .0125, .019)';
@@ -175,7 +174,12 @@ const PAINT_BODY = `
   diffuseColor.rgb = c;`;
 const PAINT_WING = `diffuseColor.rgb = mix(${BLACK}, ${WHITE}, cut(-p.x - .035 + p.y * .02));`;
 
-export function createPenguin() {
+/** Le superfici si scolpiscono una volta sola, anche con più pinguini sulla scena. */
+const shapes: Record<string, BufferGeometry> = {};
+const once = (name: string, make: () => BufferGeometry) => (shapes[name] ??= make());
+
+/** `layers`: strati di pelo. Da vicino 18, in gruppo ne bastano meno. */
+export function createPenguin(layers = 18) {
   const root = new Group();
   const black = new MeshPhysicalMaterial({ ...SKIN, roughness: 0.15, color: 0x040405 });
   const orange = painted(`diffuseColor.rgb = ${BILL};`);
@@ -183,8 +187,8 @@ export function createPenguin() {
 
   /** Superficie più strati di pelo, disegnati in un colpo solo. */
   const furry = (g: BufferGeometry, paint: string, fur: number, t?: { value: Vector3 }) => {
-    const m = new InstancedMesh(g, painted(paint, t, fur), LAYERS);
-    for (let i = 0; i < LAYERS; i++) m.setMatrixAt(i, new Matrix4());
+    const m = new InstancedMesh(g, painted(paint, t, fur, layers), layers);
+    for (let i = 0; i < layers; i++) m.setMatrixAt(i, new Matrix4());
     m.frustumCulled = false;
     return m;
   };
@@ -213,15 +217,18 @@ export function createPenguin() {
 
   // Attorno agli occhi niente pelo, altrimenti li coprirebbe
   const e = eyes[1].position.clone().add(head.position).toArray().map((n) => n.toFixed(3)).join(', ');
-  const body = furry(sculpt(bodyField, [-0.64, -1.02, -0.74], [0.64, 1, 0.66], 0.026), `${PAINT_BODY} if (vL > 0. && distance(vec3(abs(vP.x), vP.yz), vec3(${e})) < .108) discard;`, 0.05, turn);
+  const body = furry(once('body', () => sculpt(bodyField, [-0.64, -1.02, -0.74], [0.64, 1, 0.66], 0.026)), `${PAINT_BODY} if (vL > 0. && distance(vec3(abs(vP.x), vP.yz), vec3(${e})) < .108) discard;`, 0.05, turn);
   root.add(body);
 
   // Pinne: il perno è la spalla
-  const wing = sculpt(wingField, [-0.16, -0.62, -0.26], [0.24, 0.18, 0.2], 0.016);
-  const mirror = wing.clone().scale(-1, 1, 1);
-  const flip = Array.from(mirror.getIndex()!.array);
-  for (let i = 0; i < flip.length; i += 3) [flip[i], flip[i + 1]] = [flip[i + 1], flip[i]];
-  mirror.setIndex(flip);
+  const wing = once('wing', () => sculpt(wingField, [-0.16, -0.62, -0.26], [0.24, 0.18, 0.2], 0.016));
+  const mirror = once('mirror', () => {
+    const m = wing.clone().scale(-1, 1, 1);
+    const flip = Array.from(m.getIndex()!.array);
+    for (let i = 0; i < flip.length; i += 3) [flip[i], flip[i + 1]] = [flip[i + 1], flip[i]];
+    m.setIndex(flip);
+    return m;
+  });
   const arms = [-1, 1].map((side) => {
     const arm = new Group();
     arm.position.set(side * 0.5, -0.04, 0.02);
@@ -230,7 +237,7 @@ export function createPenguin() {
     return arm;
   });
   // Zampe palmate
-  const foot = sculpt(footField, [-0.3, -0.14, -0.22], [0.3, 0.14, 0.4], 0.02);
+  const foot = once('foot', () => sculpt(footField, [-0.3, -0.14, -0.22], [0.3, 0.14, 0.4], 0.02));
   const feet = [-1, 1].map((side) => {
     const f = new Mesh(foot, orange);
     f.position.set(side * 0.2, -0.935, 0.17);
@@ -240,8 +247,96 @@ export function createPenguin() {
     return f;
   });
 
+  // ── VESTITI ──
+  // Cappelli e occhiali seguono la testa; ciò che sta al collo segue il corpo.
+  const cloth = new MeshPhysicalMaterial({ roughness: 0.75, sheen: 1, sheenRoughness: 0.5 });
+  const light = new MeshPhysicalMaterial({ color: 0xf2f0ea, roughness: 0.8, sheen: 1 });
+  const gold = new MeshPhysicalMaterial({ color: 0xffb21c, metalness: 0.85, roughness: 0.22 });
+  const lens = new MeshPhysicalMaterial({ color: 0x08080a, roughness: 0.06, clearcoat: 1 });
+  const put = (g: BufferGeometry, m: MeshPhysicalMaterial, at: number[], to: Group, turn = [0, 0, 0]) => {
+    const x = new Mesh(g, m);
+    x.position.set(at[0], at[1], at[2]);
+    x.rotation.set(turn[0], turn[1], turn[2]);
+    to.add(x);
+    return x;
+  };
+  const wear = { hat: new Group(), face: new Group(), neck: new Group() };
+  head.add(wear.hat, wear.face);
+  root.add(wear.neck);
+  const MADE: Record<string, (g: Group) => void> = {
+    beanie(g) {
+      put(new SphereGeometry(0.545, 48, 24, 0, Math.PI * 2, 0, 1.02), cloth, [0, 0.27, 0], g).scale.set(1, 1.06, 1);
+      put(new TorusGeometry(0.47, 0.075, 16, 60), light, [0, 0.55, 0], g, [Math.PI / 2, 0, 0]).scale.set(1, 1, 1.25);
+      put(new SphereGeometry(0.13, 24, 18), light, [0, 0.89, 0], g);
+      g.rotation.set(-0.12, 0, 0.05);
+    },
+    headphones(g) {
+      put(new TorusGeometry(0.57, 0.04, 14, 50, Math.PI), cloth, [0, 0.29, 0], g);
+      for (const x of [-1, 1]) {
+        put(new CylinderGeometry(0.165, 0.165, 0.12, 36), cloth, [x * 0.57, 0.27, 0], g, [0, 0, Math.PI / 2]);
+        put(new TorusGeometry(0.12, 0.055, 14, 30), light, [x * 0.5, 0.27, 0], g, [0, Math.PI / 2, 0]);
+      }
+    },
+    crown(g) {
+      put(new CylinderGeometry(0.29, 0.25, 0.15, 48, 1, false), gold, [0, 0.79, 0], g);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        put(new ConeGeometry(0.09, 0.2, 20), gold, [Math.sin(a) * 0.23, 0.95, Math.cos(a) * 0.23], g);
+        put(new SphereGeometry(0.038, 16, 12), cloth, [Math.sin(a) * 0.23, 1.06, Math.cos(a) * 0.23], g);
+      }
+      g.rotation.set(-0.04, 0, -0.1);
+    },
+    party(g) {
+      put(new ConeGeometry(0.24, 0.56, 40), cloth, [0, 0.99, 0], g);
+      put(new TorusGeometry(0.235, 0.03, 12, 40), light, [0, 0.725, 0], g, [Math.PI / 2, 0, 0]);
+      put(new SphereGeometry(0.085, 20, 16), light, [0, 1.28, 0], g);
+      g.rotation.set(-0.05, 0, 0.16);
+    },
+    glasses(g) {
+      for (const e of eyes) {
+        const m = put(new TorusGeometry(0.155, 0.017, 12, 44), cloth, [0, 0, 0], g);
+        m.position.copy(e.position).multiplyScalar(1.06).add(new Vector3(0, 0, 0.055));
+        m.rotation.set(0, e.position.x * 1.25, 0);
+      }
+      put(new CapsuleGeometry(0.014, 0.2, 6, 12), cloth, [0, eyes[0].position.y + 0.06, eyes[0].position.z * 1.06 + 0.14], g, [0, 0, Math.PI / 2]);
+    },
+    shades(g) {
+      for (const e of eyes) {
+        const m = put(new SphereGeometry(0.17, 36, 24), lens, [0, 0, 0], g);
+        m.scale.set(1.12, 0.86, 0.3);
+        m.position.copy(e.position).multiplyScalar(1.05).add(new Vector3(0, 0, 0.055));
+        m.rotation.set(0, e.position.x * 1.25, 0);
+      }
+      put(new CapsuleGeometry(0.02, 0.2, 6, 12), cloth, [0, eyes[0].position.y + 0.07, eyes[0].position.z * 1.05 + 0.13], g, [0, 0, Math.PI / 2]);
+    },
+    scarf(g) {
+      put(new TorusGeometry(0.515, 0.095, 18, 60), cloth, [0, 0, 0.015], g, [Math.PI / 2 + 0.08, 0, 0]).scale.set(1, 0.95, 1.1);
+      put(new SphereGeometry(0.115, 24, 18), cloth, [0.2, -0.03, 0.51], g).scale.set(1, 0.95, 0.75);
+      put(new CapsuleGeometry(0.085, 0.26, 8, 20), cloth, [0.25, -0.24, 0.55], g, [0.02, 0, 0.16]).scale.set(1, 1, 0.42);
+    },
+    bow(g) {
+      for (const x of [-1, 1]) put(new ConeGeometry(0.115, 0.21, 28), cloth, [x * 0.1, -0.02, 0.6], g, [0, 0, x * Math.PI / 2]).scale.set(1, 1, 0.5);
+      put(new SphereGeometry(0.052, 20, 16), cloth, [0, -0.02, 0.62], g);
+    },
+  };
+  let worn = '';
+
   return {
     root,
+    /** Cambia vestiti. `color` è la tinta di cappello, sciarpa e montatura. */
+    wear(l: { hat: string; face: string; neck: string }, color: number) {
+      cloth.color.setHex(color);
+      cloth.sheenColor.setHex(color);
+      const key = `${l.hat} ${l.face} ${l.neck}`;
+      if (key === worn) return;
+      worn = key;
+      for (const slot of ['hat', 'face', 'neck'] as const) {
+        for (const m of wear[slot].children) (m as Mesh).geometry.dispose();
+        wear[slot].clear();
+        wear[slot].rotation.set(0, 0, 0);
+        MADE[l[slot]]?.(wear[slot]);
+      }
+    },
     pose(b: { q: Quaternion; left: number; right: number; lookX: number; lookY: number; blink: number; kick: number; roll?: number; span?: number }) {
       const roll = b.roll ?? 0; // la testa resta dritta anche quando il corpo si inclina
       root.quaternion.copy(b.q);

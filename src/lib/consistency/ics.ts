@@ -1,6 +1,8 @@
 // Legge un file .ics (Apple, Google, Outlook) nel browser. Il file non viene mai caricato:
 // arrivano al server solo le voci create qui.
-import { END, addDays, diffDays, isDay, localDay, toMin, weekStart, weekday, type Entry } from './core.ts';
+import { addDays, diffDays, isDay, localDay, toMin, weekStart, weekday, type Entry } from './core.ts';
+
+const END = '2027-12-31'; // le ripetizioni particolari si aprono fino a qui
 
 type Prop = { v: string; params: Record<string, string> };
 type Moment = { d: string; t?: string };

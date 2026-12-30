@@ -1,0 +1,38 @@
+---
+// Il codice d'accesso, uguale per Polaris e Stella.
+interface Props { ready: boolean; label?: string; inline?: boolean } // inline: tutto su una riga
+const { ready, inline = false, label = 'By invitation only, for now.' } = Astro.props;
+---
+{ready ? (
+  <div class:list={['w-full', !inline && 'max-w-sm']}>
+    <form id="enter" class={inline ? 'flex gap-2' : 'space-y-3'}>
+      <label for="code" class={inline ? 'sr-only' : 'block text-sm text-paper/60'}>{label}</label>
+      <input type="text" name="username" autocomplete="username" value="polaris" hidden />
+      <input id="code" type="password" name="code" required maxlength="200" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="Access code" class="w-full rounded-2xl border border-white/15 bg-white/[0.03] px-5 py-3.5 text-base outline-none transition-colors placeholder:text-paper/35 focus:border-accent" />
+      <button class:list={[inline ? 'shrink-0' : 'w-full', 'rounded-2xl bg-accent px-6 py-3.5 font-semibold text-ink transition-colors hover:bg-[#ff8a47] disabled:opacity-50']}>Open</button>
+    </form>
+    <p id="msg" role="alert" class:list={['mt-3 text-sm text-accent', inline ? 'text-center empty:hidden' : 'min-h-6']}></p>
+  </div>
+) : <p class="max-w-sm text-paper/60">Signing in isn't set up yet.</p>}
+
+<script>
+  const form = document.getElementById('enter') as HTMLFormElement | null;
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button')!;
+    const code = document.getElementById('code') as HTMLInputElement;
+    const msg = document.getElementById('msg')!;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    msg.textContent = '';
+    try {
+      const res = await fetch('/api/consistency/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.value }) });
+      if (res.ok) return location.reload();
+      msg.textContent = res.status === 429 ? 'Too many tries. Wait an hour, then try again.' : res.status < 500 ? "That code isn't right." : 'Something broke on the server. Try again in a minute.';
+      code.select();
+    } catch {
+      msg.textContent = "You're offline. Try again when you have a connection.";
+    }
+    btn.disabled = false;
+  });
+</script>

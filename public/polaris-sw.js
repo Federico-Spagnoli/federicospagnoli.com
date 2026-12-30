@@ -1,6 +1,7 @@
-// Service worker di Polaris: notifiche, e l'ultima copia della pagina se manca la rete.
-const CACHE = 'polaris-1';
-const PAGE = '/labs/polaris';
+// Service worker di Polaris e Stella: notifiche, e l'ultima copia della pagina se manca la rete.
+const CACHE = 'polaris-2';
+const PAGES = ['/labs/polaris', '/labs/stella'];
+const HOME = PAGES[0];
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
@@ -11,19 +12,20 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (e.request.mode === 'navigate' && url.pathname.replace(/\/$/, '') === PAGE) return e.respondWith(page(e.request));
-  if (url.pathname.startsWith('/_astro/') || url.pathname === '/logo.svg') e.respondWith(asset(e.request));
+  const at = url.pathname.replace(/\/$/, '');
+  if (e.request.mode === 'navigate' && PAGES.includes(at)) return e.respondWith(page(e.request, at));
+  if (url.pathname.startsWith('/_astro/') || ['/logo.svg', '/polaris.svg'].includes(url.pathname)) e.respondWith(asset(e.request));
 });
-async function page(req) {
+async function page(req, at) {
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(req);
-    if (res.headers.get('x-polaris') === 'app') await cache.put(PAGE, res.clone());
-    else if (res.ok) await cache.delete(PAGE); // sei uscito: qui non deve restare nulla
-    else return (await cache.match(PAGE)) ?? res; // server in difficoltà
+    if (res.headers.get('x-polaris') === 'app') await cache.put(at, res.clone());
+    else if (res.ok) for (const p of PAGES) await cache.delete(p); // sei uscito: qui non deve restare nulla
+    else return (await cache.match(at)) ?? res; // server in difficoltà
     return res;
   } catch (err) {
-    const old = await cache.match(PAGE);
+    const old = await cache.match(at);
     if (old) return old;
     throw err;
   }
@@ -40,12 +42,12 @@ async function asset(req) { // hanno un'impronta nel nome: se c'è già, è quel
 self.addEventListener('push', (e) => {
   let n = {};
   try { n = e.data.json(); } catch { /* vuota */ }
-  e.waitUntil(self.registration.showNotification(n.title || 'Polaris', { body: n.body || '', tag: n.tag, icon: '/polaris-192.png', badge: '/polaris-badge.png' }));
+  e.waitUntil(self.registration.showNotification(n.title || 'Polaris', { body: n.body || '', tag: n.tag, icon: '/study-192.png', badge: '/polaris-badge.png' }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
-    const open = (await self.clients.matchAll({ type: 'window' })).find((c) => new URL(c.url).pathname.startsWith(PAGE));
-    return open ? open.focus() : self.clients.openWindow(PAGE);
+    const open = (await self.clients.matchAll({ type: 'window' })).find((c) => new URL(c.url).pathname.startsWith(HOME));
+    return open ? open.focus() : self.clients.openWindow(HOME);
   })());
 });

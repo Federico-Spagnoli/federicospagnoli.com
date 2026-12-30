@@ -5,13 +5,15 @@ import { links, profile, career, projects } from '../data/site';
 
 const names = profile.name.split(' '); // nome sopra, cognome sotto
 let n = 0;
-const [first, ...others] = projects;
+const shown = projects.filter((r) => r.image);
+const others = projects.filter((r) => !r.image);
 const wrap = 'mx-auto w-full max-w-[1240px] px-5 md:px-10';
 const h2 = 'text-[15vw] font-semibold leading-none tracking-[-0.05em] md:text-[8rem]';
 ---
 
 <Layout title={profile.name} description={profile.about}>
   <script is:inline>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion');</script>
+  <link slot="head" rel="apple-touch-icon" href="/icon-180.png" />
   <link slot="head" rel="preload" as="image" href="/giza-front.webp" imagesrcset="/giza-front-small.webp 1600w, /giza-front.webp 2560w" imagesizes="max(100vw, 178vh)" fetchpriority="high" />
   <main id="top">
     <!-- ── APERTURA: il nome sorge da dietro le piramidi ─── -->
@@ -55,29 +57,37 @@ const h2 = 'text-[15vw] font-semibold leading-none tracking-[-0.05em] md:text-[8
     <section id="projects" data-scene="0.9" class="overflow-hidden rounded-t-[2rem] bg-ink pb-24 pt-28 text-paper md:rounded-t-[3.5rem] md:pb-40 md:pt-44">
       <div class={wrap}>
         <h2 data-scene="0.45" class="rise"><span class="fade block text-center text-[19vw] font-semibold leading-none tracking-[-0.05em] md:text-[9.5rem]">Projects</span></h2>
-        <ul class="mt-14 grid gap-5 md:mt-20 md:grid-cols-2">
-          <li data-scene="0.7" class="tilt md:col-span-2">
-            <a href={first.url} data-card class="card block overflow-hidden rounded-[2rem] bg-white/[0.07] md:rounded-[2.5rem]">
-              <div class="grid gap-x-12 gap-y-4 p-8 md:grid-cols-[1fr_1.1fr] md:items-end md:p-12 md:pb-10">
-                <div><span class="text-paper/50 tabular-nums">{first.period}</span><h3 class="mt-3 text-5xl font-semibold tracking-[-0.045em] md:text-7xl">{first.title} →</h3></div>
-                <p class="text-lg leading-relaxed text-paper/65 md:text-xl">{first.text}</p>
+        <ul class="mt-14 grid gap-5 md:mt-20 md:grid-cols-2 md:gap-6">
+          {shown.map((r, i) => (
+            <li data-scene="0.6" class="tilt">
+              <a href={r.url} data-card data-show={i} class="card group block overflow-hidden rounded-[2rem] bg-white/[0.07] md:rounded-[2.5rem]">
+                <span class="block overflow-hidden"><img src={r.image} width="1920" height="1200" loading="lazy" alt={r.alt} class="block aspect-[16/10] w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.035]" /></span>
+                <span class="flex items-baseline justify-between gap-4 px-7 pt-6 md:px-9 md:pt-7"><h3 class="text-3xl font-semibold tracking-[-0.035em] md:text-5xl">{r.title}</h3><span class="shrink-0 text-paper/50 tabular-nums">{r.period}</span></span>
+                <p class="px-7 pb-8 pt-3 text-lg leading-snug text-paper/65 md:px-9 md:pb-10">{r.text}</p>
+              </a>
+            </li>
+          ))}
+          <li data-scene="0.6" class="tilt"><div class="flex h-full flex-col gap-5 md:gap-6">
+            {others.map((r) => (
+              <div data-card class="card flex flex-1 flex-col justify-end rounded-[2rem] bg-white/[0.07] p-7 md:rounded-[2.5rem] md:p-9">
+                {r.period && <span class="text-paper/50 tabular-nums">{r.period}</span>}
+                <h3 class="mt-2 text-3xl font-semibold tracking-[-0.035em] md:text-4xl">{r.title}</h3>
+                <p class="mt-3 text-lg leading-snug text-paper/65">{r.text}</p>
               </div>
-              <img src={first.image} width="1920" height="1200" loading="lazy" alt="Polaris on a computer: Stella the penguin, the streak with its star, and a week of blocks" class="ml-8 block w-[calc(100%-2rem)] rounded-tl-2xl border-l border-t border-white/12 md:mx-12 md:aspect-[2/1] md:w-[calc(100%-6rem)] md:rounded-t-2xl md:border-r md:object-cover md:object-top" />
-            </a>
-          </li>
-          {others.map((r) => {
-            const Tag = r.url ? 'a' : 'div';
-            return (
-              <li data-scene="0.6" class={`tilt ${r.period ? '' : 'md:col-span-2'}`}>
-                <Tag {...(r.url ? { href: r.url } : {})} data-card class="card flex h-full min-h-64 flex-col rounded-[2rem] bg-white/[0.07] p-8 md:rounded-[2.5rem] md:p-10">
-                  {r.period && <span class="text-paper/50 tabular-nums">{r.period}</span>}
-                  <h3 class="mt-auto pt-12 text-3xl font-semibold tracking-[-0.025em] md:text-4xl">{r.title}{r.url && ' →'}</h3>
-                  <p class="mt-3 text-lg leading-relaxed text-paper/65">{r.text}</p>
-                </Tag>
-              </li>
-            );
-          })}
+            ))}
+          </div></li>
         </ul>
+        <!-- L'anteprima: immagine grande, e si decide se entrare. Senza JavaScript le schede sono link normali -->
+        {shown.map((r, i) => (
+          <dialog id={`show-${i}`} aria-labelledby={`show-t-${i}`} class="show">
+            <img src={r.image} width="1920" height="1200" loading="lazy" alt={r.alt} />
+            <button data-close aria-label="Close" class="absolute right-4 top-4 grid h-12 w-12 place-items-center rounded-full bg-ink/70 text-2xl leading-none text-paper backdrop-blur transition-colors hover:bg-ink">×</button>
+            <div class="flex flex-col gap-6 p-6 md:flex-row md:items-end md:justify-between md:px-10 md:py-8">
+              <div><h3 id={`show-t-${i}`} class="text-4xl font-semibold tracking-[-0.04em] md:text-5xl">{r.title}</h3><p class="mt-2 max-w-xl text-lg leading-snug text-paper/65">{r.text}</p></div>
+              <a href={r.url} class="shrink-0 rounded-full bg-paper px-8 py-4 text-center text-lg font-semibold text-ink transition-colors hover:bg-white">{r.open}</a>
+            </div>
+          </dialog>
+        ))}
       </div>
     </section>
 
@@ -116,6 +126,13 @@ const h2 = 'text-[15vw] font-semibold leading-none tracking-[-0.05em] md:text-[8
     #scene { --x: 0.5; }
     #name { bottom: 55%; font-size: min(15.5vw, 23.5svh); }
   }
+
+  .show { margin: auto; width: min(94vw, 1320px, calc((100dvh - 13rem) * 1.6)); max-width: none; max-height: 94dvh; overflow: auto; border-radius: 2rem; background: #17171b; color: var(--color-paper); }
+  .show::backdrop { background: rgb(5 5 7 / 0.82); backdrop-filter: blur(14px); }
+  .show img { display: block; width: 100%; height: auto; }
+  html:has(.show[open]) { overflow: hidden; }
+  @media (max-width: 767px) { .show { width: calc(100vw - 1.5rem); } }
+  ::view-transition-group(preview) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
 
   /* ── Con le animazioni ── */
   .motion #open { height: 190svh; }

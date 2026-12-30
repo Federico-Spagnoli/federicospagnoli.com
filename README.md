@@ -1,6 +1,6 @@
 # federicospagnoli.com
 
-Personal site of Federico Spagnoli. Built with [Astro](https://astro.build) and Tailwind CSS v4. Stella, the 3D penguin in Three.js, lives in Polaris.
+Personal site of Federico Spagnoli. Built with [Astro](https://astro.build) and Tailwind CSS v4. Stella is a 3D penguin in Three.js, with her own page.
 
 ## Changing the content
 
@@ -11,7 +11,7 @@ To add a line, copy one `{ ... }` block. Empty fields are not shown; search for 
 src/
 ├── data/site.ts          ← content (edit this file)
 ├── pages/index.astro     ← page structure
-├── lib/                  ← home.ts (scroll), star.ts and penguin.ts (Stella in 3D, only for Polaris)
+├── lib/                  ← home.ts (scroll), star.ts and penguin.ts (Stella in 3D, only for Polaris and Stella)
 ├── layouts/Layout.astro  ← <head>
 ├── components/Socials.astro
 ├── lib/consistency/, components/consistency/, pages/labs/polaris/, pages/api/consistency/  ← private tracker
@@ -26,12 +26,20 @@ npm run dev      # http://localhost:4321
 npm run build    # production build in /dist
 ```
 
-## /labs/polaris
+## /labs/polaris and /labs/stella
 
-One exercise a day (push-ups, dips, pull-ups, pistol squats in rotation), +1 rep every time it comes back, plus a study clock and a calendar you write on. Private. The rest of the site stays static; only this page and `/api/consistency/*` run on the server.
-The challenge and the streak rules are at the top of `src/lib/consistency/core.ts`.
+Two separate private pages that share accounts and data. Everything else on the site is static; only these pages and `/api/consistency/*` run on the server.
 
-**Locally:** `npm run dev`, open `/labs/polaris`, enter the code `polaris`. Data goes to `.data/2027.json` (ignored by git). `npm test` checks the rules.
+- **Polaris** is a calendar for studying: blocks that time themselves, a full-screen focus view, three bullets a day.
+- **Stella** is one challenge a day, alone or around a fire with up to three friends. *Classic* is one exercise a day in turn (push-up, dip, pull-up, squat), one more after each round, plus cardio every other day; *Custom* is anything you write. The fire lights only when everyone has done theirs. If you have a challenge, Polaris shows it as one line. If you don't, Polaris never mentions it.
+
+The rules (streaks, freezes, group) are in `src/lib/consistency/core.ts`, the penguins' lines in `src/data/stella-says.ts`, the clothes in `src/lib/consistency/looks.ts` and `src/lib/penguin.ts`, the night sky and snow in `src/lib/consistency/arctic.ts`.
+
+**Projects on the home page:** the ones with an `image` in `src/data/site.ts` get a large card and a preview.
+
+**Friends:** in Stella press *Invite* and send the link (it works for a week). Your friend writes a name and gets a personal code for their other devices. Everyone has their own calendar. Friends see only each other's name, penguin, streak and whether today is done. Two missed days a month are forgiven for the whole group; someone on a break does not count.
+
+**Locally:** `npm run dev`, open `/labs/polaris` or `/labs/stella`, enter the code `polaris`. Data goes to `.data/2027.json` (ignored by git). `npm test` checks the rules.
 
 **Calendar:** tap or drag on an empty slot and type. Drag to move, pull the bottom edge to resize (on a phone, hold first). Drop a to-do on the hours to give it a time. **Import** reads an `.ics` file; importing it twice does not duplicate anything.
 
@@ -40,10 +48,11 @@ Keep `.ics` exports out of the repository: `.gitignore` covers git, not files dr
 **On Vercel, once:**
 
 1. **Storage → Create Database → Upstash for Redis**, and connect it to the project. It adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` by itself.
-2. In **Settings → Environment Variables** add `ACCESS_CODE`: the code that opens Polaris, at least 12 characters. Four random words are fine. Capitals and spaces don't matter.
-3. Redeploy. Until both are there, the page stays closed.
+2. In **Settings → Environment Variables** add `ACCESS_CODE`: your own code for both pages, at least 12 characters. Four random words are fine. Capitals and spaces don't matter.
+3. **On Cloudflare**, set the DNS records of the site to *DNS only* (grey cloud). Vercel already protects and caches the site, and with the proxy on, every visitor looks like the same one: ten wrong codes from a stranger would lock you out for an hour.
+4. Redeploy. Until both are there, both pages stay closed.
 
-Whoever has the code sees and edits the same calendar. To sign out every device, change `ACCESS_CODE` and redeploy.
+`ACCESS_CODE` is yours: whoever has it sees and edits your calendar, so invite friends from Stella instead of sharing it. To sign out every device, change `ACCESS_CODE` and redeploy.
 
 **Reminders (optional):** select an entry with a time and press *Remind me*. To get them when Polaris is closed:
 

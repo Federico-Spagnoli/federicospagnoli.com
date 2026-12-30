@@ -19,7 +19,7 @@ export const profile = {
   about: "Computer and data science developer. Now I'm studying economics and data analysis. My dream is to become a data strategist.",
 };
 
-export type Row = { title: string; place?: string; period?: string; text?: string; url?: string; image?: string };
+export type Row = { title: string; place?: string; period?: string; text?: string; url?: string; image?: string; alt?: string; open?: string };
 
 // Dal più recente al più vecchio
 export const career: Row[] = [
@@ -43,24 +43,38 @@ export const career: Row[] = [
   },
 ];
 
-export const projects: Row[] = [ // il primo è quello grande, con l'immagine
+export const projects: Row[] = [ // con `image` diventano schede grandi, che si aprono in anteprima; `open` è il pulsante
   {
     title: "Polaris",
     period: "2027",
-    text: "My calendar for a year without gaps: one exercise a day, study blocks that time themselves, and Stella, the penguin who keeps the streak.",
+    text: "A calendar made for studying. Write on the hour, press play, and the block takes the time you really spent.",
     url: "/labs/polaris",
     image: "/polaris.webp",
+    alt: "Polaris on a computer: a week of study blocks, one of them running",
+    open: "Open Polaris",
   },
   {
-    title: "Enactus Italy",
-    period: "2026 – 2027",
-    text: "Student programme on social entrepreneurship: from the business model canvas to finance, supply chain and impact assessment.", // TODO: il nome e l'idea del progetto della tua squadra
+    title: "Stella",
+    period: "2027",
+    text: "One challenge a day, kept with up to three friends around a fire that lights only when everyone is done.",
+    url: "/labs/stella",
+    image: "/stella.webp",
+    alt: "Stella: four penguins around a lit campfire, under the northern lights",
+    open: "Open Stella",
   },
   {
     title: "This site",
     period: "2026",
     text: "Designed and written from scratch with Astro and TypeScript.",
     url: "https://github.com/Federico-Spagnoli/federicospagnoli.com",
+    image: "/site.webp",
+    alt: "The opening of this site: the name rising behind the pyramids of Giza",
+    open: "See the code",
+  },
+  {
+    title: "Enactus Italy",
+    period: "2026 – 2027",
+    text: "Student programme on social entrepreneurship: from the business model canvas to finance, supply chain and impact assessment.", // TODO: il nome e l'idea del progetto della tua squadra
   },
   {
     title: "My hobbies",
@@ -73,5 +87,5 @@ export const stella = [
   { title: "Hi, I'm Stella.", text: "Federico's assistant and mascot. I'm a gentoo penguin, and I come from Antarctica." },
   { title: "Down there you can't see the North Star.", text: "It never rises south of the equator. Everyone up north had one to follow. We didn't." },
   { title: "So I made my own.", text: "It's made of days. Show up and it gets a little brighter. Stop, and it goes dark." },
-  { title: "Now I look after Federico's.", text: "It's right here in Polaris. One exercise a day, and I keep count." },
+  { title: "Now I look after Federico's.", text: "And yours, if you like. One small thing a day, and I keep count." },
 ];

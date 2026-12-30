@@ -1,0 +1,46 @@
+---
+// Chi apre un link d'invito: sceglie un nome ed è già attorno al falò.
+import Night from './Night.astro';
+interface Props { names: string[]; full: boolean; token: string }
+const { names, full, token } = Astro.props;
+const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+---
+<main class="relative h-svh min-h-[40rem] overflow-hidden text-center">
+  <Night n={Math.min(names.length, 4)} />
+  <div class="absolute inset-x-0 top-[9svh] px-6">
+    <h1 class="text-balance mx-auto max-w-2xl text-5xl font-semibold leading-[1.02] tracking-[-0.045em] md:text-7xl">{full ? 'This fire is full.' : `${who} saved you a seat.`}</h1>
+    <p class="mx-auto mt-5 max-w-sm text-balance text-lg leading-snug text-paper/70">{full ? 'Four penguins is the limit. Ask for a seat at another fire.' : 'One challenge a day each. The fire lights when everyone is done.'}</p>
+  </div>
+  <div class="absolute inset-x-0 bottom-6 mx-auto w-full max-w-md px-5">
+    {!full && (
+      <form id="signup" data-token={token} class="space-y-3">
+        <label for="name" class="sr-only">Your name</label>
+        <input id="name" name="name" required maxlength="18" autocomplete="given-name" placeholder="Your name" class="w-full rounded-2xl border border-white/20 bg-ink/60 px-5 py-4 text-center text-lg outline-none backdrop-blur placeholder:text-paper/45 focus:border-accent" />
+        <button class="w-full rounded-2xl bg-accent px-6 py-4 text-lg font-semibold text-ink disabled:opacity-50">Sit down</button>
+        <p id="msg" role="alert" class="min-h-6 text-sm text-paper"></p>
+      </form>
+    )}
+    <a href="/labs/stella" class="text-sm text-paper/60 underline underline-offset-4 hover:text-paper">I already have a code</a>
+  </div>
+</main>
+<script>
+  import { localDay } from '../../lib/consistency/core';
+  const form = document.getElementById('signup') as HTMLFormElement | null;
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button')!;
+    const msg = document.getElementById('msg')!;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/consistency/stella', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: 'signup', token: form.dataset.token, name: (document.getElementById('name') as HTMLInputElement).value, d: localDay() }) });
+      const r = await res.json();
+      if (res.ok) {
+        sessionStorage.setItem('stella-code', r.code); // si mostra appena entrati, poi sparisce
+        return location.replace('/labs/stella');
+      }
+      msg.textContent = ({ full: 'Someone just took the last seat.', expired: 'This invite has expired. Ask for a new one.', name: 'Write your name first.', wait: 'Too many tries. Wait an hour.' } as Record<string, string>)[r.error] ?? 'Something broke. Try again in a minute.';
+    } catch { msg.textContent = "You're offline. Try again when you have a connection."; }
+    btn.disabled = false;
+  });
+</script>
