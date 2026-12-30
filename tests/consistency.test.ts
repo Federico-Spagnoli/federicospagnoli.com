@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importIcs } from '../src/lib/consistency/ics.ts';
-import { due, groupStreak, level, finish, studied, lanes, addDays, challenge, streak, parseLine, occursOn, kept, weekStart, isDay, type State } from '../src/lib/consistency/core.ts';
+import { due, mark, nag, groupStreak, level, finish, studied, lanes, addDays, challenge, streak, parseLine, occursOn, kept, weekStart, isDay, type State } from '../src/lib/consistency/core.ts';
 
 const C = { x: 'Read 10 pages', from: '2027-01-01', since: '2027-01-01' };
 const fill = (s: State, d: string) => { s[`done:${d}`] = 1; };
@@ -35,12 +35,11 @@ test('nothing counts before the challenge starts, or without one', () => {
 test('study does not replace the challenge', () => {
   assert.equal(kept({ challenge: C, 'study:2027-01-01': 60 }, '2027-01-01'), false);
 });
-test('classic: one exercise a day in turn, +1 after each round, cardio every other day', () => {
+test('classic: five things in turn, one more every round', () => {
   const s: State = { challenge: { ...C, p: 'classic' } };
   const on = (n: number) => challenge(s, addDays('2027-01-01', n));
-  assert.deepEqual([0, 1, 2, 3].map(on), ['1 push-up, 1 min cardio', '1 dip', '1 pull-up, 1 min cardio', '1 squat']);
-  assert.deepEqual([4, 5, 6, 7].map(on), ['2 push-ups, 2 min cardio', '2 dips', '2 pull-ups, 2 min cardio', '2 squats']);
-  assert.equal(on(364), '92 push-ups, 92 min cardio');
+  assert.deepEqual([0, 1, 2, 3, 4].map(on), ['1 push-up', '1 dip', '1 pull-up', '1 squat', '1 min of free activity']);
+  assert.deepEqual([5, 6, 9].map(on), ['2 push-ups', '2 dips', '2 min of free activity']);
   assert.equal(on(-1), null);
   assert.equal(challenge({ challenge: C }, '2027-03-01'), 'Read 10 pages');
 });
@@ -127,4 +126,19 @@ test('ics: weekly series, all-day events, other repeats', () => {
   const f = list(ics('UID:5\nDTSTART;TZID=Europe/Rome:20270104T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3\nSUMMARY:Lab'));
   assert.deepEqual(f.map((e) => e.d), ['2027-01-04', '2027-01-18', '2027-02-01']);
   assert.equal(ics('UID:6\nDTSTART:20270104T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=1MO\nSUMMARY:x').partial, 1);
+});
+
+test('the daily reminder: 23 hours after the last time, once a day, never when done', () => {
+  const at = Date.parse('2027-01-10T20:00:00Z');
+  const h = (n: number) => at + n * 36e5;
+  const s: State = { challenge: C, 'done:2027-01-10': 1, doneAt: at };
+  assert.equal(nag(s, '2027-01-11', h(22.9)), null);
+  assert.equal(nag(s, '2027-01-11', h(23)), 0);
+  assert.equal(nag(s, '2027-01-12', h(46.9)), 0);
+  assert.equal(nag(s, '2027-01-12', h(47)), 1);
+  assert.equal(nag(s, '2027-01-19', h(23 + 24 * 7)), null); // dopo una settimana non insiste
+  assert.equal(nag({ ...s, 'done:2027-01-11': 1 }, '2027-01-11', h(23)), null);
+  assert.equal(nag({ ...s, quiet: 1 }, '2027-01-11', h(23)), null);
+  assert.equal(nag({ challenge: C }, '2027-01-11', h(23)), null);
+  assert.deepEqual(mark('2027-01-11', false), { 'done:2027-01-11': null });
 });

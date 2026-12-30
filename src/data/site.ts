@@ -47,10 +47,10 @@ export const projects: Row[] = [ // con `image` diventano schede grandi, che si 
   {
     title: "Polaris",
     period: "2027",
-    text: "A calendar made for studying. Write on the hour, press play, and the block takes the time you really spent.",
+    text: "A calendar made for studying. Say how many hours you need and by when, and it finds the time.",
     url: "/labs/polaris",
-    image: "/polaris.webp",
-    alt: "Polaris on a computer: a week of study blocks, one of them running",
+    image: "/polaris-plan.webp",
+    alt: "Polaris on a computer: six hours of statistics finding their place in the week",
     open: "Open Polaris",
   },
   {

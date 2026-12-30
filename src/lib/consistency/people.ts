@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { newCode } from './auth';
 import { addDays, groupStreak, isAway, isDay, kept, myChallenge, streak, type Mate } from './core';
 import { cleanLook, type Look } from './looks';
+import { tell } from './push';
 import { readState } from './state';
 import { redis } from './store';
 
@@ -142,6 +143,25 @@ export async function pause(uid: string, who: string, on: boolean, today: string
   else open![1] = addDays(today, -1);
   await redis('HSET', `2027:group:${gid}`, `a:${who}`, JSON.stringify(list.filter(([a, b]) => !b || b >= a).slice(-30)));
   return true;
+}
+/** In pausa quel giorno: niente promemoria. */
+export async function resting(uid: string, d: string) {
+  const g = await group((await profile(uid)).g, uid);
+  return !!g && (g.away[uid] ?? []).some(([a, b]) => d >= a && (!b || d <= b));
+}
+/** Un colpetto a chi manca: una notifica, al massimo una al giorno da ogni amico. */
+export async function nudge(uid: string, who: unknown, today: string) {
+  const mine = await profile(uid);
+  const g = await group(mine.g, uid);
+  if (!g || typeof who !== 'string' || who === uid || !g.since[who]) return 'no';
+  const s = await readState(who);
+  if (!myChallenge(s) || kept(s, today) || (g.away[who] ?? []).some(([a, b]) => today >= a && (!b || today <= b))) return 'no';
+  if (s.quiet) return 'silent';
+  const once = `2027:nudge:${uid}:${who}:${today}`;
+  if ((await redis('SET', once, 1, 'EX', 86_400, 'NX')) !== 'OK') return 'already';
+  if (await tell(who, `${mine.name} is by the fire`, 'Waiting for you.')) return 'sent';
+  await redis('DEL', once);
+  return 'silent'; // non ha le notifiche attive
 }
 /** La data arriva dal browser, perché ognuno ha il suo fuso: si accetta solo se è verosimile. */
 export function dayOf(v: unknown) {

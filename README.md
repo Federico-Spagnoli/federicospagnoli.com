@@ -31,7 +31,7 @@ npm run build    # production build in /dist
 Two separate private pages that share accounts and data. Everything else on the site is static; only these pages and `/api/consistency/*` run on the server.
 
 - **Polaris** is a calendar for studying: blocks that time themselves, a full-screen focus view, three bullets a day.
-- **Stella** is one challenge a day, alone or around a fire with up to three friends. *Classic* is one exercise a day in turn (push-up, dip, pull-up, squat), one more after each round, plus cardio every other day; *Custom* is anything you write. The fire lights only when everyone has done theirs. If you have a challenge, Polaris shows it as one line. If you don't, Polaris never mentions it.
+- **Stella** is one challenge a day, alone or around a fire with up to three friends. *Classic* is one thing a day in turn (push-ups, dips, pull-ups, squats, minutes of free activity), one more every round; *Custom* is anything you write. The fire lights only when everyone has done theirs. If you have a challenge, Polaris shows it as one line. If you don't, Polaris never mentions it.
 
 The rules (streaks, freezes, group) are in `src/lib/consistency/core.ts`, the penguins' lines in `src/data/stella-says.ts`, the clothes in `src/lib/consistency/looks.ts` and `src/lib/penguin.ts`, the night sky and snow in `src/lib/consistency/arctic.ts`.
 
@@ -39,7 +39,17 @@ The rules (streaks, freezes, group) are in `src/lib/consistency/core.ts`, the pe
 
 **Friends:** in Stella press *Invite* and send the link (it works for a week). Your friend writes a name and gets a personal code for their other devices. Everyone has their own calendar. Friends see only each other's name, penguin, streak and whether today is done. Two missed days a month are forgiven for the whole group; someone on a break does not count.
 
+**Notifications in Stella:** a reminder 23 hours after your last Done, then once a day for a week, only while the day is still open (needs `QSTASH_TOKEN`). Tap a friend who hasn't finished to *Nudge* them, once a day.
+
 **Locally:** `npm run dev`, open `/labs/polaris` or `/labs/stella`, enter the code `polaris`. Data goes to `.data/2027.json` (ignored by git). `npm test` checks the rules.
+
+**Planning by writing:** press ⌘K (or tap the bar at the bottom) and write a sentence, in English or Italian. The blocks appear dashed on the week; Enter adds them, Esc drops them.
+
+- `Statistics 6h by Friday`: hours to split into sessions of up to 90 minutes, between 8:00 and 21:00, in free slots, on the emptiest days first, at the hours you usually study.
+- `Dentist tomorrow 15:30`, `Lecture thu 9-11`: one block.
+- `Statistics exam 24 jan`: an exam. The countdown counts the hours of every block with "Statistics" in its name. Name blocks `Statistics: chapter 4` to group them by subject.
+
+The rules are in `src/lib/consistency/planner.ts`.
 
 **Calendar:** tap or drag on an empty slot and type. Drag to move, pull the bottom edge to resize (on a phone, hold first). Drop a to-do on the hours to give it a time. **Import** reads an `.ics` file; importing it twice does not duplicate anything.
 

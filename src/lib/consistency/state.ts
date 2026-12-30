@@ -58,6 +58,8 @@ function valid(key: string, v: unknown) {
     return c === null || (typeof c === 'object' && Object.keys(c).every((k) => ['x', 'p', 'from', 'since'].includes(k)) &&
       str(c.x, 60) && (c.p === undefined || c.p === 'classic') && typeof c.from === 'string' && isDay(c.from) && typeof c.since === 'string' && isDay(c.since));
   }
+  if (key === 'doneAt') return v === null || (Number.isInteger(v) && (v as number) > 0 && (v as number) < 1e14);
+  if (key === 'quiet') return v === null || v === 1;
   if (key === 'timer') {
     const t = v as Obj | null;
     return (

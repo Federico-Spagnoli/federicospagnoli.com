@@ -1,5 +1,5 @@
 // Service worker di Polaris e Stella: notifiche, e l'ultima copia della pagina se manca la rete.
-const CACHE = 'polaris-2';
+const CACHE = 'polaris-3';
 const PAGES = ['/labs/polaris', '/labs/stella'];
 const HOME = PAGES[0];
 
@@ -42,12 +42,13 @@ async function asset(req) { // hanno un'impronta nel nome: se c'è già, è quel
 self.addEventListener('push', (e) => {
   let n = {};
   try { n = e.data.json(); } catch { /* vuota */ }
-  e.waitUntil(self.registration.showNotification(n.title || 'Polaris', { body: n.body || '', tag: n.tag, icon: '/study-192.png', badge: '/polaris-badge.png' }));
+  e.waitUntil(self.registration.showNotification(n.title || 'Polaris', { body: n.body || '', tag: n.tag, icon: n.icon || '/study-192.png', data: { url: n.url || HOME }, badge: '/polaris-badge.png' }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const to = e.notification.data?.url || HOME;
   e.waitUntil((async () => {
-    const open = (await self.clients.matchAll({ type: 'window' })).find((c) => new URL(c.url).pathname.startsWith(HOME));
-    return open ? open.focus() : self.clients.openWindow(HOME);
+    const open = (await self.clients.matchAll({ type: 'window' })).find((c) => new URL(c.url).pathname.startsWith(to));
+    return open ? open.focus() : self.clients.openWindow(to);
   })());
 });

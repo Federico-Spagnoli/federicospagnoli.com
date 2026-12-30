@@ -10,6 +10,7 @@ const post = (sub: PushSubscription) => fetch('/api/consistency/push', {
   body: JSON.stringify({ sub, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
 });
 
+export const canSend = () => server;
 /** All'avvio: registra il service worker e, se i promemoria erano attivi, aggiorna iscrizione e fuso. */
 export async function wake() {
   if (!('serviceWorker' in navigator)) return;
@@ -23,7 +24,7 @@ export async function wake() {
 export async function enable(): Promise<string> {
   if (!('serviceWorker' in navigator) || !('Notification' in window)) {
     return /iPhone|iPad/.test(navigator.userAgent)
-      ? 'On iPhone: Share, Add to Home Screen, then open Polaris from there.' : "This browser can't show notifications.";
+      ? 'On iPhone: Share, Add to Home Screen, then open it from there.' : "This browser can't show notifications.";
   }
   if ((await Notification.requestPermission()) !== 'granted') return 'Notifications are blocked. Allow them for this site in the browser settings.';
   try {
@@ -38,7 +39,7 @@ export async function enable(): Promise<string> {
     console.warn(e);
     server = false;
   }
-  return server ? 'Reminder set.' : 'Reminder set. It works while Polaris is open.';
+  return server ? 'Reminder set.' : 'Reminder set. It works while this page is open.';
 }
 
 /** Da chiamare ogni tanto: manda i promemoria in scadenza, se non ci pensa il server. */

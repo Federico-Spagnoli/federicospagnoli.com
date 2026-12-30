@@ -1,8 +1,9 @@
 // La pagina di Stella: una challenge al giorno, da soli o attorno al falò con altri tre.
 import { says } from '../../data/stella-says';
 import { createCamp, swatch, type Camp as Scene, type Spot } from './camp';
-import { addDays, challenge, classic, diffDays, kept, localDay, myChallenge, plan, streak, type Challenge } from './core';
+import { addDays, challenge, diffDays, kept, localDay, mark, myChallenge, streak, type Challenge } from './core';
 import { LOOKS, type Look } from './looks';
+import { canSend, enable, wake } from './notify';
 import type { Camp, Member } from './people';
 import type { StreakStar } from './streak-star';
 import { flush, set, signOut, state, watch } from './sync';
@@ -50,27 +51,25 @@ const WRONG: Record<string, string> = { full: 'That fire is already full.', expi
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 function status() {
   const day = diffDays(myChallenge(state)!.from, today) + 1;
-  if (!me().done) return plan(state, today) ? `Tomorrow: ${challenge(state, addDays(today, 1))}` : `Day ${day}`;
-  if (!camp.group) return 'Done. See you tomorrow.';
+  if (!me().done) return `Day ${day}`;
+  const after = myChallenge(state)!.p ? `Tomorrow: ${challenge(state, addDays(today, 1))}` : 'See you tomorrow.';
+  if (!camp.group) return `Done. ${after}`;
   if (counted().length < 2) return 'Done. Your friends are still choosing.';
-  return isLit() ? 'Everyone is done.' : `Done. Waiting for ${list(counted().filter((m) => !m.done).map((m) => m.name))}.`;
+  return isLit() ? `Everyone is done. ${after}` : `Done. Waiting for ${list(counted().filter((m) => !m.done).map((m) => m.name))}.`;
 }
 function draw() {
   const all = members();
   const mine = me();
   const lit = isLit();
   const c = challenge(state, today);
-  const steps = plan(state, today);
   const n = camp.group ? camp.streak + (mine.done && lit && !savedToday() ? 1 : 0) : streak(state, today).current;
   $('count').textContent = String(n);
   $('count-name').textContent = camp.group ? (n === 1 ? 'day together' : 'days together') : n === 1 ? 'day in a row' : 'days in a row';
   star?.set(n);
 
   $('today').hidden = !c;
-  $('what').textContent = steps ? `Day ${diffDays(myChallenge(state)!.from, today) + 1}` : (c ?? '');
+  $('what').textContent = c ?? '';
   $('mine').textContent = c ? status() : '';
-  $('steps').hidden = !steps;
-  $('steps').innerHTML = (steps ?? []).map((e) => `<li class="min-w-0 flex-1"><span class="block text-3xl font-semibold leading-none tracking-tight tabular-nums md:text-4xl">${e.n}${e.x.startsWith('min ') ? '<small class="ml-0.5 text-sm font-medium text-paper/60">min</small>' : ''}</span><span class="mt-1.5 block text-xs text-paper/60 md:text-sm">${e.x.replace('min ', '')}</span></li>`).join('');
   const b = $('done');
   b.textContent = mine.done ? 'Undo' : 'Done';
   b.setAttribute('aria-pressed', String(mine.done));
@@ -96,7 +95,7 @@ function drawNames() {
 // ── TOCCARE: il mio si veste, gli altri parlano ──────────────────────────────────────────────────
 let quiet = 0;
 let lastLine = '';
-function speak(id: string, text?: string) {
+function speak(id: string, text?: string, still = false) {
   const m = members().find((x) => x.id === id);
   const at = spots.find((x) => x.id === id);
   if (!m || !at) return;
@@ -105,6 +104,8 @@ function speak(id: string, text?: string) {
   lastLine = text ?? (bag.length ? bag[Math.floor(Math.random() * bag.length)] : says[mood][0]);
   const b = $('bubble');
   b.textContent = lastLine.replace('{name}', m.name);
+  const push = mood === 'late' && !still && id !== camp.me;
+  if (push) b.insertAdjacentHTML('beforeend', `<button data-act="nudge" data-who="${esc(m.id)}" class="ml-2.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-semibold text-paper">Nudge</button>`);
   b.style.left = `${Math.max(128, Math.min(innerWidth - 128, at.x))}px`;
   b.style.top = `${Math.max(90, at.top - 14)}px`;
   b.classList.remove('on');
@@ -112,7 +113,7 @@ function speak(id: string, text?: string) {
   b.classList.add('on');
   scene?.look(id);
   clearTimeout(quiet);
-  quiet = window.setTimeout(() => b.classList.remove('on'), 3600 + lastLine.length * 22);
+  quiet = window.setTimeout(() => b.classList.remove('on'), (push ? 6000 : 3600) + lastLine.length * 22);
 }
 $('camp').addEventListener('click', (e) => {
   if (!$('sheet').hidden) { if (!setup) close(); return; }
@@ -161,9 +162,8 @@ function next() {
 const option = 'w-full rounded-3xl bg-white/[0.06] p-5 text-left transition-colors hover:bg-white/[0.11]';
 function pickChallenge() {
   const c = myChallenge(state);
-  const cell = (day: number) => `<span class="flex-1"><span class="block text-2xl font-semibold tabular-nums">${classic(day - 1)[0].n}</span><span class="text-xs text-paper/55">${classic(day - 1)[0].x}</span></span>`;
   open(head(c ? 'Change challenge' : 'Your challenge', c ? 'Your own streak starts again from today.' : '', !setup)
-    + `<div class="space-y-3"><button data-act="classic" class="${option}"><span class="block text-xl font-semibold">Classic</span><span class="mt-1.5 block leading-snug text-paper/65">One exercise a day, in turn. After each round you add one. Cardio every other day. Stella tells you what to do.</span><span class="mt-4 flex border-t border-white/10 pt-4">${[1, 2, 3, 4, 5].map(cell).join('')}</span></button>`
+    + `<div class="space-y-3"><button data-act="classic" class="${option}"><span class="block text-xl font-semibold">Classic</span><span class="mt-1.5 block leading-snug text-paper/65">Push-ups, dips, pull-ups, squats, free activity. One a day, and one more every round.</span></button>`
     + `<div class="${option} hover:!bg-white/[0.06]"><label for="own-text" class="block text-xl font-semibold">Custom</label><p class="mt-1.5 leading-snug text-paper/65">One thing you want to do every day.</p><form id="own" class="mt-4 flex gap-2"><input id="own-text" required maxlength="60" autocomplete="off" placeholder="Read 10 pages" class="h-12 min-w-0 flex-1 rounded-2xl bg-ink/50 px-4 text-base outline-none placeholder:text-paper/40"><button class="h-12 shrink-0 rounded-2xl bg-paper px-5 font-semibold text-ink">Start</button></form></div></div>`);
 }
 function start(x: string, p?: 'classic') {
@@ -181,14 +181,14 @@ function dress() {
   scene?.zoom(camp.me);
   drawWardrobe();
 }
-const NAMES: Record<string, string> = { none: 'None', beanie: 'Beanie', headphones: 'Headphones', crown: 'Crown', party: 'Party hat', glasses: 'Glasses', shades: 'Shades', scarf: 'Scarf', bow: 'Bow tie' };
+const NAMES: Record<string, string> = { none: 'None', beanie: 'Beanie', headphones: 'Headphones', crown: 'Crown', party: 'Party hat', cap: 'Cap', wizard: 'Wizard hat', flowers: 'Flower crown', hearts: 'Heart glasses', goggles: 'Ski goggles', tie: 'Tie', medal: 'Medal', glasses: 'Glasses', shades: 'Shades', scarf: 'Scarf', bow: 'Bow tie' };
 function drawWardrobe() {
   const t = trying!;
   const at = $('sheet').scrollTop;
   const line = (slot: 'hat' | 'face' | 'neck', name: string) => `<fieldset class="mb-4"><legend class="mb-2 text-sm text-paper/55">${name}</legend><div class="flex flex-wrap gap-2">${LOOKS[slot].map((v) => `<button data-act="wear" data-slot="${slot}" data-v="${v}" aria-pressed="${t[slot] === v}" class="h-11 rounded-full px-4 text-[15px] font-medium ${t[slot] === v ? 'bg-paper text-ink' : 'bg-white/10 hover:bg-white/20'}">${NAMES[v]}</button>`).join('')}</div></fieldset>`;
   const name = ($('name') as HTMLInputElement | null)?.value ?? me().name;
   open((setup ? head('Make it yours', '', false) : head('Your penguin')) + `<div class="mb-4 flex gap-2"><label class="sr-only" for="name">Name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(name)}" class="h-12 min-w-0 flex-1 rounded-2xl bg-white/[0.06] px-5 text-lg font-semibold outline-none focus:bg-white/[0.11]"><button data-act="save-look" class="h-12 shrink-0 rounded-2xl bg-accent px-6 font-semibold text-ink">${setup ? 'Next' : 'Save'}</button></div>`
-    + `<fieldset class="mb-4"><legend class="mb-2 text-sm text-paper/55">Colour</legend><div class="flex flex-wrap gap-2.5">${LOOKS.tone.map((v) => `<button data-act="wear" data-slot="tone" data-v="${v}" aria-label="${v}" aria-pressed="${t.tone === v}" class="h-10 w-10 rounded-full ${t.tone === v ? 'outline outline-[3px] outline-offset-[3px] outline-paper' : ''}" style="background:${swatch(v)}"></button>`).join('')}</div></fieldset>`
+    + `<fieldset class="mb-4"><legend class="mb-2 text-sm text-paper/55">Colour</legend><div class="flex flex-wrap gap-2">${LOOKS.tone.map((v) => `<button data-act="wear" data-slot="tone" data-v="${v}" aria-label="${v}" aria-pressed="${t.tone === v}" class="h-9 w-9 rounded-full ${t.tone === v ? 'outline outline-[3px] outline-offset-[3px] outline-paper' : ''}" style="background:${swatch(v)}"></button>`).join('')}</div></fieldset>`
     + line('hat', 'Head') + line('face', 'Eyes') + line('neck', 'Neck'));
   $('sheet').scrollTop = at;
 }
@@ -201,6 +201,7 @@ function menu() {
   open(head('Menu', `${left === 1 ? '1 missed day' : `${left} missed days`} still covered this month.`)
     + `<div class="space-y-2">${item('dress', 'Your penguin', mine.name)}${item('change', 'Challenge', c?.p ? 'Classic' : c?.x)}`
     + (camp.group ? item('friends', 'Friends', list(members().filter((m) => m.id !== camp.me).map((m) => m.name))) : '')
+    + item('reminder', 'Daily reminder', reminding() ? 'On' : 'Off')
     + (installed() ? '' : item('home', 'Add to Home Screen'))
     + (camp.me === 'me' ? '' : item('new-code', 'New personal code'))
     + `</div><div class="mt-5 flex justify-between px-1 text-sm text-paper/60"><a href="/labs/polaris" class="py-2 hover:text-paper">Open Polaris</a><button data-act="signout" class="py-2 hover:text-paper">Sign out</button></div>`);
@@ -209,6 +210,12 @@ function friends() {
   const small = 'rounded-full bg-white/10 px-4 py-2.5 text-sm font-medium hover:bg-white/20';
   const line = (m: Member) => { const self = m.id === camp.me; return `<li class="flex min-h-14 items-center justify-between gap-3"><span class="min-w-0 truncate font-semibold">${self ? 'You' : esc(m.name)}</span>${self || camp.owner ? `<span class="flex shrink-0 gap-2"><button data-act="pause" data-who="${m.id}" data-on="${m.away ? '' : 1}" class="${small}">${m.away ? 'End break' : 'Break'}</button><button data-act="kick" data-who="${m.id}" class="${small}">${self ? 'Leave' : 'Remove'}</button></span>` : ''}</li>`; };
   open(head('Friends', 'The fire lights without whoever is on a break.') + `<ul class="divide-y divide-white/10">${members().map(line).join('')}</ul>`);
+}
+const reminding = () => 'Notification' in window && Notification.permission === 'granted' && !state.quiet;
+function reminder(said = '') {
+  const on = reminding();
+  open(head('One reminder a day', said || 'It comes 23 hours after your last Done, only if you still have to do it.')
+    + `<button data-act="${on ? 'remind-off' : 'remind-on'}" class="${on ? 'h-14 w-full rounded-2xl bg-white/10 font-semibold' : big}">${on ? 'Turn off' : 'Turn on'}</button>`);
 }
 const homeHow = () => (prompt ? '' : ios ? 'In Safari tap Share, then Add to Home Screen.' : 'In the browser menu choose Install, or Add to Home Screen.');
 function home() {
@@ -223,13 +230,32 @@ const showCode = (code: string) => open(head('Your personal code', 'You need it 
 
 const actions: Record<string, (b: HTMLElement) => void> = {
   close: () => { close(); if (!camp.dressed || !myChallenge(state)) next(); }, menu: () => { close(); menu(); }, dress: () => { close(); dress(); }, friends, home, next, change: () => { close(); pickChallenge(); }, classic: () => start('Classic', 'classic'),
+  reminder: () => reminder(),
+  'remind-off': () => { set({ quiet: 1 }); reminder(); },
+  'remind-on': async (b) => {
+    (b as HTMLButtonElement).disabled = true;
+    const text = await enable();
+    if ('Notification' in window && Notification.permission === 'granted') set({ quiet: null });
+    reminder(!reminding() ? text : canSend() ? "It's on. See you 23 hours after your next Done." : "Notifications are on, but the server can't send reminders yet.");
+  },
+  nudge: async (b) => {
+    (b as HTMLButtonElement).disabled = true;
+    const who = b.dataset.who!;
+    const name = members().find((m) => m.id === who)?.name ?? '';
+    const r = await act({ act: 'nudge', who });
+    speak(who, ({ sent: "Okay, okay. I'm on it.", already: 'You already nudged me today.', silent: `${name} has notifications off.`, no: 'No need, thanks.' } as Record<string, string>)[r?.result] ?? 'No connection. Try again later.', true);
+  },
   done: () => {
     const on = kept(state, today);
-    set({ [`done:${today}`]: on ? null : 1 });
+    set(mark(today, !on));
     if (on) return;
     navigator.vibrate?.(30);
     $('count').animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.18)', offset: 0.5 }, { transform: 'scale(1)' }], { duration: 560, easing: 'cubic-bezier(.2,1.4,.4,1)' });
     // Se il fuoco si accende adesso, uno degli altri lo dice
+    if (!on && !localStorage.getItem('stella-asked') && 'Notification' in window && Notification.permission === 'default') {
+      localStorage.setItem('stella-asked', '1'); // si chiede una volta sola, quando ha senso
+      setTimeout(() => { if ($('sheet').hidden) reminder(); }, 2600);
+    }
     const others = counted().filter((m) => m.id !== camp.me);
     if (isLit() && others.length) setTimeout(() => speak(others[Math.floor(Math.random() * others.length)].id), 1100);
   },
@@ -306,4 +332,4 @@ setInterval(() => {
 }, 20_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { today = localDay(); draw(); load(); } });
 addEventListener('beforeunload', () => { flush(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/polaris-sw.js', { scope: '/labs/' }).catch(() => {});
+wake().catch(() => {});

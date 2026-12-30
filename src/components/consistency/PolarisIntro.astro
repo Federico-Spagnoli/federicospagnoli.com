@@ -3,10 +3,12 @@ import CodeForm from './CodeForm.astro';
 import Mark from './Mark.astro';
 interface Props { ready: boolean }
 const parts = [
-  ['Write on the hour', 'Click where it goes and type. Drag to move it, pull the edge to make it longer.'],
+  ['It finds the time', 'Write "Statistics 6h by Friday". The blocks land in your free hours, spread over the days, at the times you study best.'],
+  ['Exams in sight', 'Days left, and how many hours you have already put into that subject.'],
+  ['Missed one?', 'The blocks you skipped get a new place in the week, with one tap.'],
   ['Press play', 'The block times itself. Stop it, and it takes the length you really studied, next to what you had planned.'],
   ['Nothing else on screen', 'Focus mode leaves only the time and what you are studying.'],
-  ['Three bullets a day', 'Done, moved to tomorrow or dropped, with one tap.'],
+  ['Where your time goes', 'Hours by subject, the time of day you work most, and how your plans compare with reality.'],
 ];
 ---
 <main class="mx-auto max-w-[1300px] overflow-x-clip px-5 pb-28 md:px-8">
@@ -15,12 +17,12 @@ const parts = [
     <div class="grid items-end gap-10 pb-16 pt-20 md:grid-cols-[1.4fr_1fr] md:pb-24 md:pt-32">
       <div>
         <h1 class="flex items-center gap-[0.18em] text-[17vw] font-semibold leading-[0.9] tracking-[-0.055em] md:text-[8rem]">Polaris<Mark class="h-[0.5em] w-[0.5em]" /></h1>
-        <p class="mt-6 max-w-lg text-xl leading-snug text-paper/65 md:text-2xl">A calendar made for studying. Plan the hour, press play, see where the time really went.</p>
+        <p class="mt-6 max-w-lg text-xl leading-snug text-paper/65 md:text-2xl">A calendar made for studying. Say what you need to do and by when, and it finds the time.</p>
       </div>
       <CodeForm ready={Astro.props.ready} />
     </div>
   </section>
-  <figure id="shot" class="overflow-hidden rounded-xl border border-white/12 md:rounded-3xl"><img src="/polaris.webp" width="1920" height="1200" alt="Polaris on a computer: a week of study blocks, one of them running" class="block w-full" /></figure>
+  <figure id="shot" class="overflow-hidden rounded-xl border border-white/12 md:rounded-3xl"><img src="/polaris-plan.webp" width="1920" height="1200" alt="Polaris on a computer: six hours of statistics finding their place in the week" class="block w-full" /></figure>
   <p class="mt-4 text-center text-sm text-paper/45">Shown with sample data.</p>
   <section class="mx-auto mt-24 grid max-w-[1104px] gap-12 md:grid-cols-2 md:gap-x-20">
     {parts.map(([t, x]) => <div><h2 class="text-2xl font-semibold tracking-tight">{t}</h2><p class="mt-3 leading-relaxed text-paper/60">{x}</p></div>)}

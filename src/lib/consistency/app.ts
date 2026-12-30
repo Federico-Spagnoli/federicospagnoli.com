@@ -1,12 +1,13 @@
 // Polaris: il calendario per studiare. Un solo flusso: set() cambia i dati → render() → invio al server.
 import {
   MAX_TASKS,
-  addDays, allEntries, challenge, entriesOn, finish, kept, lanes, localDay, occursOn,
+  addDays, allEntries, challenge, entriesOn, finish, kept, lanes, localDay, mark, occursOn,
   parseLine, span, studied, toTime, weekStart,
   type Entry, type Item, type Log, type State, type Timer,
 } from './core';
 import { importIcs } from './ics';
 import { check, enable, wake } from './notify';
+import { examOf, exams, findTime, insights, isExam, missed, parseAsk, type Slot } from './planner';
 import { flush, set, signOut, state, watch, type Patch } from './sync';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,6 +48,8 @@ function render() {
   renderTotals();
   renderWeek();
   renderBar();
+  renderExams();
+  drawPlan();
   drawClock();
   if (focus && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-f="${focus}"]`)?.focus();
 }
@@ -228,6 +231,176 @@ function openFocus() {
 focus.addEventListener('close', () => { lock?.release().catch(() => {}); lock = null; });
 document.addEventListener('visibilitychange', wakeLock);
 
+// ── PIANIFICARE SCRIVENDO ────────────────────────────────────
+// Si scrive una frase e i blocchi appaiono sulla settimana, tratteggiati. Invio li conferma.
+const askInput = $<HTMLInputElement>('ask-text');
+let catching = false; // si stanno rimettendo in calendario i blocchi saltati
+let proposal: { patch: Patch; slots: (Slot & { x: string })[]; ids: string[]; note: string; bad?: boolean } | null = null;
+const nice = (d: string) => (d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }));
+const lost = () => missed(allEntries(state), today, minuteOf(Date.now()));
+
+function propose() {
+  const all = allEntries(state);
+  const now = minuteOf(Date.now());
+  const patch: Patch = {};
+  const ids: string[] = [];
+  const slots: (Slot & { x: string })[] = [];
+  let note = '';
+  const add = (entry: Omit<Entry, 'o'>) => { const id = newId(); ids.push(id); patch[`e:${id}`] = { ...entry, o: Date.now() + ids.length }; return id; };
+  if (catching) {
+    let short = 0;
+    const busyNow = [...all];
+    for (const e of lost()) {
+      const n = e.n ?? 60;
+      const [slot] = findTime(busyNow, n, today, now, addDays(today, 6), n <= 780).slots;
+      if (!slot || slot.n < n) { short += n; continue; }
+      const { t: _t, n: _n, a: _a, m: _m, ...rest } = strip(e);
+      const id = add({ ...rest, d: slot.d, t: toTime(slot.a), n: slot.n, s: 0 });
+      patch[`e:${e.id}`] = { ...strip(e), s: 2, m: id };
+      slots.push({ ...slot, x: e.x });
+      busyNow.push({ ...(patch[`e:${id}`] as Entry), id });
+    }
+    note = short ? `${hours(short)} didn't fit this week.` : '';
+    proposal = slots.length ? { patch, slots, ids, note } : { patch, slots, ids, note: 'No free time in the next seven days.', bad: true };
+  } else {
+    const text = askInput.value.trim();
+    if (!text) proposal = null;
+    else {
+      const q = parseAsk(text, today);
+      if (q.min) {
+        const { slots: found, left } = findTime(all, q.min, today, now, q.until);
+        for (const s of found) { add({ d: s.d, k: 'task', x: q.x, t: toTime(s.a), n: s.n }); slots.push({ ...s, x: q.x }); }
+        const when = q.until ? `before ${nice(addDays(q.until, 1))}` : 'in the next seven days';
+        proposal = { patch, slots, ids, bad: !found.length, note: !found.length ? `No free time ${when}.` : left ? `Only ${hours(q.min - left)} fit ${when}.` : '' };
+      } else {
+        const d = q.d ?? (q.t && toMinute(q.t) < now ? addDays(today, 1) : today);
+        const k = isExam({ d, k: 'event', x: q.x, o: 0 }) ? 'event' as const : 'task' as const;
+        const full = k === 'task' && !q.t && taskCount(d) >= MAX_TASKS;
+        add({ d, k, x: q.x, ...(q.t ? { t: q.t, n: q.n ?? 60 } : {}) });
+        slots.push({ d, a: q.t ? toMinute(q.t) : -1, n: q.n ?? 60, x: q.x });
+        proposal = { patch, slots, ids, note: full ? `${nice(d)} already has three bullets. Add a time.` : '', bad: full };
+      }
+    }
+  }
+  // Si va dove appare il primo blocco
+  const first = proposal?.slots[0];
+  if (first && !days().includes(first.d)) { day = first.d; render(); } else drawPlan();
+  if (first && first.a >= 0) {
+    const y = first.a * PX;
+    const s = $('scroll');
+    if (y < s.scrollTop + 20 || y > s.scrollTop + s.clientHeight - 170) s.scrollTo({ top: Math.max(0, y - 90), behavior: 'smooth' });
+  }
+}
+const toMinute = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+let shown = ''; // l'animazione parte solo quando la proposta cambia
+function drawPlan() {
+  document.querySelectorAll('.plan-ghost').forEach((g) => g.remove());
+  const p = proposal;
+  $('ask').classList.toggle('open', !!p || document.activeElement === askInput);
+  $('ask-out').innerHTML = p ? planText(p) : hints();
+  if (!p) { shown = ''; return; }
+  const key = JSON.stringify(p.slots.map((s) => [s.d, s.a, s.n]));
+  p.slots.forEach((s, i) => {
+    const host = document.querySelector<HTMLElement>(s.a < 0 ? `[data-tray="${s.d}"]` : `[data-col="${s.d}"]`);
+    if (!host || p.bad) return;
+    const g = document.createElement('div');
+    g.className = `plan-ghost ${s.a < 0 ? 'flat' : ''} ${key === shown ? '' : 'pop'}`;
+    g.style.cssText = `--i:${i};${s.a < 0 ? '' : `top:${s.a * PX + 1}px;height:${Math.max(22, s.n * PX - 2)}px`}`;
+    g.innerHTML = `<b>${esc(s.x)}</b>${s.a < 0 ? '' : `<span>${toTime(s.a)}–${toTime(s.a + s.n)}</span>`}`;
+    host.append(g);
+  });
+  shown = key;
+}
+const chip = 'shrink-0 rounded-full bg-white/[0.08] px-3.5 py-2 text-[13px] text-paper/75 transition-colors hover:bg-white/15 hover:text-paper';
+function hints() {
+  const m = lost();
+  const tries = ['Statistics 6h by Friday', 'Dentist tomorrow 15:30', `Economics exam ${fmt(addDays(today, 24), { day: 'numeric', month: 'short' })}`];
+  return `<div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">${m.length ? `<button type="button" data-act="catch-up" class="${chip} !bg-accent !text-ink font-semibold">Find new time for ${plural(m.length, 'missed block')}</button>` : ''}${tries.map((x) => `<button type="button" data-act="ask-try" data-x="${x}" class="${chip}">${x}</button>`).join('')}</div>`;
+}
+function planText(p: NonNullable<typeof proposal>) {
+  const total = p.slots.reduce((s, x) => s + x.n, 0);
+  const list = p.slots.map((s) => `<li class="shrink-0 rounded-xl bg-white/[0.07] px-3 py-1.5"><span class="block text-[13px] font-medium">${nice(s.d)}</span><span class="block text-xs tabular-nums text-paper/60">${s.a < 0 ? 'any time' : `${toTime(s.a)}–${toTime(s.a + s.n)}`}</span></li>`).join('');
+  return `${p.bad ? '' : `<ul class="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">${list}</ul>`}
+    <div class="mt-2 flex min-h-9 items-center gap-2 pl-1"><p class="min-w-0 flex-1 text-[13px] leading-snug text-paper/60">${p.note || (p.slots.length > 1 ? `${plural(p.slots.length, 'block')}, ${hours(total)}. Around what you already have.` : esc(p.slots[0].x))}</p>
+    ${catching ? '<button type="button" data-act="plan-close" class="h-9 shrink-0 rounded-full px-4 text-sm text-paper/70 hover:bg-white/10">Cancel</button>' : ''}
+    ${p.bad ? '' : `<button type="button" data-act="accept" class="h-9 shrink-0 rounded-full bg-accent px-5 text-sm font-semibold text-ink">Add${p.slots.length > 1 ? ' all' : ''}</button>`}</div>`;
+}
+function closePlan() {
+  proposal = null;
+  catching = false;
+  askInput.value = '';
+  drawPlan();
+}
+function accept() {
+  const p = proposal;
+  if (!p || p.bad) return;
+  undo = Object.fromEntries(Object.keys(p.patch).map((k) => [k, (state[k] as Entry | undefined) ?? null]));
+  closePlan();
+  askInput.blur();
+  set(p.patch);
+  say(p.slots.length > 1 ? `${plural(p.slots.length, 'block')} added.` : `Added: ${nice(p.slots[0].d)}.`, true);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  p.ids.forEach((id, i) => document.querySelector(`[data-e="${id}"]`)?.animate( // i blocchi si posano, uno dopo l'altro
+    [{ transform: 'scale(1.06)', filter: 'brightness(2.2)' }, { transform: 'none', filter: 'none' }], { duration: 520, delay: i * 60, fill: 'backwards', easing: 'cubic-bezier(.16,1,.3,1)' }));
+}
+askInput.addEventListener('input', () => { catching = false; propose(); });
+askInput.addEventListener('focus', drawPlan);
+askInput.addEventListener('blur', () => setTimeout(() => { if (!proposal) drawPlan(); }, 150));
+askInput.addEventListener('keydown', (k) => {
+  if (k.key !== 'Escape') return;
+  closePlan();
+  askInput.blur();
+});
+$('ask').addEventListener('submit', (ev) => { ev.preventDefault(); accept(); });
+
+// ── ESAMI ────────────────────────────────────────────────────
+function renderExams() {
+  const next = exams(allEntries(state), today).filter((e) => e.days <= 120).slice(0, 3);
+  $('exams').innerHTML = next.map((e, i) => `<button ${e.days > 1 && examOf(e.x) ? `data-act="prepare" data-x="${esc(examOf(e.x))} ${Math.min(10, e.days)}h before ${fmt(e.d, { day: 'numeric', month: 'short' })}"` : `data-act="goto" data-d="${e.d}"`} title="${e.days > 1 && examOf(e.x) ? 'Plan for it: ' : ''}${fmt(e.d, { weekday: 'long', day: 'numeric', month: 'long' })}" class="flex shrink-0 items-baseline gap-2 rounded-full border border-white/10 px-3.5 py-1.5 transition-colors hover:border-white/30 ${i ? 'max-xl:hidden' : ''}"><b class="font-semibold tabular-nums ${e.days <= 7 ? 'text-accent' : 'text-paper'}">${e.days ? `${e.days}d` : 'Today'}</b><span class="max-w-40 truncate text-paper/75">${esc(e.x)}</span>${e.min ? `<span class="tabular-nums text-paper/45">${hours(e.min)} studied</span>` : ''}</button>`).join('');
+}
+
+// ── DOVE VA IL TEMPO ─────────────────────────────────────────
+const stats = $<HTMLDialogElement>('stats');
+function openStats() {
+  const all = allEntries(state);
+  const monday = weekStart(day);
+  const s = insights(all, today, monday);
+  const now = monday === weekStart(today);
+  const top = Math.max(1, ...s.subjects.map((x) => x.min));
+  const list = [...s.subjects.slice(0, 6), ...(s.subjects.length > 6 ? [{ name: 'Everything else', min: s.subjects.slice(6).reduce((a, x) => a + x.min, 0) }] : [])];
+  const peak = Math.max(1, ...s.hours);
+  const [from, to] = [Math.min(7, s.hours.findIndex(Boolean) < 0 ? 7 : s.hours.findIndex(Boolean)), Math.max(22, s.hours.findLastIndex(Boolean))];
+  const range = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const diff = s.week - s.before;
+  const h3 = 'text-[15px] font-semibold';
+  $('stats-body').innerHTML = `
+    <div class="flex items-start justify-between gap-4"><div>
+      <h2 class="text-paper/60">${now ? 'This week' : `Week of ${fmt(monday, { day: 'numeric', month: 'long' })}`}</h2>
+      <p class="mt-1 text-6xl font-semibold tracking-[-0.045em] md:text-7xl">${hours(s.week)}</p>
+      <p class="mt-2 text-sm text-paper/60">${!s.before && !s.week ? 'Press play on a block and it will show up here.' : !s.before ? 'Nothing timed the week before.' : diff === 0 ? 'Exactly like the week before.' : `${hours(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the week before${now ? ', up to the same day' : ''}.`}</p></div>
+      <button data-act="stats-close" aria-label="Close" class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/10 text-xl leading-none transition-colors hover:bg-white/20">×</button></div>
+    ${list.length ? `<section class="mt-10"><h3 class="${h3}">By subject</h3><ul class="mt-4 space-y-3">${list.map((x, i) => `<li class="grid grid-cols-[minmax(0,8.5rem)_1fr_auto] items-center gap-4 text-sm"><span class="truncate text-paper/80" title="${esc(x.name)}">${esc(x.name)}</span><span class="h-2.5"><span class="grow block h-full rounded-r-[4px] bg-accent" style="--i:${i};width:${Math.max(1.5, (x.min / top) * 100)}%"></span></span><span class="text-right tabular-nums">${hours(x.min)}</span></li>`).join('')}</ul></section>` : ''}
+    ${s.best === null ? '' : `<section class="mt-10"><h3 class="${h3}">You study most around ${s.best}:00</h3><p class="mt-1 text-sm text-paper/55">Last eight weeks. New plans start from these hours.</p>
+      <div id="hours" class="relative mt-10 flex h-28 items-end gap-[2px] border-b border-white/15">${range.map((h) => `<span data-tip="${h}:00–${h + 1}:00, ${hours(Math.round(s.hours[h]))}" tabindex="0" class="group relative flex h-full flex-1 items-end"><span class="rise block w-full rounded-t-[4px] ${h === s.best ? 'bg-accent' : 'bg-white/25 group-hover:bg-white/45'}" style="--i:${h - from};height:${s.hours[h] ? Math.max(2, (s.hours[h] / peak) * 100) : 0}%"></span></span>`).join('')}</div>
+      <div class="mt-1.5 flex gap-[2px] text-[11px] tabular-nums text-paper/50">${range.map((h) => `<span class="flex-1 text-center">${h % 3 ? '' : h}</span>`).join('')}</div></section>`}
+    ${s.ratio === null ? '' : `<section class="mt-10 flex items-center gap-6 rounded-2xl bg-white/[0.05] p-5"><p class="shrink-0 text-4xl font-semibold tracking-[-0.03em] tabular-nums">${s.ratio.toFixed(1)}×</p><p class="text-sm leading-snug text-paper/65">${s.ratio > 1.07 ? `Things take you ${Math.round((s.ratio - 1) * 100)}% longer than you plan. Leave some room.` : s.ratio < 0.93 ? `You finish ${Math.round((1 - s.ratio) * 100)}% sooner than you plan. You can fit more in.` : 'You plan almost exactly the time you need.'}</p></section>`}
+    <button data-act="clear" class="mt-8 text-sm text-paper/45 underline underline-offset-4 transition-colors hover:text-paper">Clear the calendar</button>`;
+  if (!stats.open) stats.showModal();
+  stats.scrollTop = 0;
+}
+stats.addEventListener('click', (ev) => { if (ev.target === stats) stats.close(); });
+for (const on of ['pointerover', 'focusin']) stats.addEventListener(on, (ev) => {
+  const c = (ev.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+  const box = document.getElementById('hours');
+  box?.querySelector('.tip')?.remove();
+  if (!c || !box) return;
+  const tip = document.createElement('span');
+  tip.className = 'tip';
+  tip.textContent = c.dataset.tip!;
+  tip.style.left = `${Math.max(60, Math.min(box.clientWidth - 60, c.offsetLeft + c.offsetWidth / 2))}px`;
+  box.append(tip);
+});
+
 let minute = -1;
 function tick() {
   const now = localDay();
@@ -294,6 +467,7 @@ function renderBar() {
   const e = sel && state[`e:${sel.id}`] ? find(sel.id) : null;
   if (!e || !occursOn(e, sel!.on)) sel = null;
   $('bar').hidden = !sel;
+  $('ask').hidden = !!sel; // stesso posto: una barra alla volta
   if (!sel || !e) return;
   const b = (act: string, text: string, on = false) => `<button data-act="${act}" data-f="b-${act}" ${on ? 'aria-pressed="true"' : ''} class="h-9 shrink-0 rounded-full px-3 ${on ? 'bg-paper text-ink' : 'hover:bg-white/10'}">${text}</button>`;
   const links = [...new Set(e.p?.match(/https?:\/\/[^\s<>"]+/g) ?? [])];
@@ -333,7 +507,13 @@ function detail() {
   input.focus();
 }
 document.addEventListener('keydown', (k) => {
-  if (busy || focus.open || (k.target as HTMLElement).closest('input')) return;
+  if (((k.metaKey || k.ctrlKey) && k.key === 'k') || (k.key === '/' && !(k.target as HTMLElement).closest('input'))) {
+    if (busy || focus.open || stats.open) return;
+    k.preventDefault();
+    if (sel) pick(null);
+    return askInput.focus();
+  }
+  if (busy || focus.open || stats.open || (k.target as HTMLElement).closest('input')) return;
   if (k.key === 'f' && !k.metaKey && !k.ctrlKey && !k.altKey && timer()) { k.preventDefault(); return openFocus(); }
   if ((k.metaKey || k.ctrlKey) && k.key === 'z' && undo) { k.preventDefault(); return actions.undo($('say')); }
   if (!sel || k.metaKey || k.ctrlKey || k.altKey) return;
@@ -448,7 +628,7 @@ cal.addEventListener('pointerdown', (ev) => {
   swallow = false;
   if (busy || drag || ev.button !== 0 || !ev.isPrimary) return;
   const target = ev.target as HTMLElement;
-  if (target.closest('#bar, #say')) return;
+  if (target.closest('#bar, #say, #ask')) return;
   if (sel && !target.closest('[data-e]')) { // il primo clic fuori deseleziona e basta
     if (target.closest('[data-act]')) { sel = null; return; } // il pulsante farà il resto
     swallow = true;
@@ -636,7 +816,29 @@ const actions: Record<string, (b: HTMLElement) => void> = {
   rest: () => remove(find(sel!.id), 'rest', sel!.on),
   all: () => remove(find(sel!.id), 'all', sel!.on),
   undo: () => { if (undo) { const p = undo; undo = null; $('say').textContent = ''; set(p); } },
-  keep: (b) => { const k = `done:${b.dataset.d!}`; set({ [k]: state[k] ? null : 1 }); },
+  accept: () => accept(),
+  'plan-close': () => { closePlan(); askInput.blur(); },
+  'catch-up': () => { catching = true; askInput.value = ''; propose(); },
+  'ask-try': (b) => { askInput.value = b.dataset.x!; propose(); askInput.focus(); },
+  stats: () => openStats(),
+  'stats-close': () => stats.close(),
+  goto: (b) => { stats.close(); day = b.dataset.d!; render(); },
+  keep: (b) => set(mark(b.dataset.d!, !state[`done:${b.dataset.d!}`])),
+  prepare: (b) => { // un esame: si propone il ripasso, da correggere prima di confermare
+    catching = false;
+    askInput.value = b.dataset.x!;
+    askInput.focus();
+    propose();
+  },
+  clear: (b) => {
+    const keys = Object.keys(state).filter((k) => /^(e:|log:|study:)/.test(k) || k === 'timer');
+    stats.close();
+    if (!keys.length) return say('The calendar is already empty.');
+    if (!confirm('Delete everything from the calendar? A backup is downloaded first. Your challenge stays.')) return;
+    actions.backup(b);
+    set(Object.fromEntries(keys.map((k) => [k, null])));
+    say('Calendar cleared. The backup is in your downloads.');
+  },
   focus: () => openFocus(),
   shrink: () => focus.close(),
   jump: () => { const i = $<HTMLInputElement>('jump'); i.value = day; try { i.showPicker(); } catch { i.focus(); } },

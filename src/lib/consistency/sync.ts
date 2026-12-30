@@ -65,7 +65,7 @@ export async function flush() {
   let size = 0;
   for (const [k, v] of Object.entries(pending)) {
     size += JSON.stringify(v).length + k.length;
-    if (size > 40_000 && Object.keys(batch).length) break;
+    if ((size > 40_000 && Object.keys(batch).length) || Object.keys(batch).length >= 400) break;
     batch[k] = v;
   }
   sync('Saving…');

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { newCode, ready, session, startSession, tooMany } from '../../../lib/consistency/auth';
 import { body, json } from '../../../lib/consistency/http';
-import { camp, dayOf, invite, join, leave, pause, saveProfile, signup } from '../../../lib/consistency/people';
+import { camp, dayOf, invite, join, leave, nudge, pause, saveProfile, signup } from '../../../lib/consistency/people';
 
 export const prerender = false;
 const out = () => json({ error: 'Signed out' }, 401);
@@ -31,6 +31,7 @@ export const POST: APIRoute = async (ctx) => {
   switch (b.act) {
     case 'profile': await saveProfile(me.uid, b.name, b.look); break;
     case 'invite': return json({ token: await invite(me.uid, today) });
+    case 'nudge': return json({ result: await nudge(me.uid, b.who, today) });
     case 'join': { const r = await join(me.uid, b.token, today); if (r !== 'ok') return json({ error: r }, 400); break; }
     case 'pause': if (!(await pause(me.uid, who, b.on === true, today))) return json({ error: 'No' }, 403); break;
     case 'leave': if (!(await leave(me.uid, who))) return json({ error: 'No' }, 403); break;

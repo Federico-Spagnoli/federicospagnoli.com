@@ -8,7 +8,9 @@ import { createHash } from 'node:crypto';
 import * as webpush from 'web-push';
 import { getSecret } from 'astro:env/server';
 import { cronKey } from './auth';
-import { allEntries, due } from './core';
+import { says } from '../../data/stella-says';
+import { allEntries, challenge, due, nag, streak } from './core';
+import { resting } from './people';
 import { readState } from './state';
 import { redis } from './store';
 
@@ -62,7 +64,7 @@ export async function subscribe(uid: string, data: Record<string, unknown> | nul
   if (mine.length >= MAX_DEVICES) return false;
   const isNew = (await redis<number>('HSET', SUBS, id, JSON.stringify(saved))) === 1;
   if (origin && SITE.test(origin)) await schedule(origin);
-  if (isNew) await send(id, saved, { title: 'Reminders are on', body: "I'll tell you when something is about to start.", tag: 'hello' });
+  if (isNew) await send(id, saved, { title: 'Reminders are on', body: 'This is what they look like.', tag: 'hello' });
   return true;
 }
 export const unsubscribe = async (endpoint: unknown) => {
@@ -88,6 +90,18 @@ async function schedule(origin: string) {
   if (!res.ok) throw new Error(`2027: QStash answered ${res.status} ${await res.text()}`);
 }
 
+const STELLA = { url: '/labs/stella', icon: '/polaris-192.png' };
+/** Manda una notifica di Stella a tutti i dispositivi di una persona. Restituisce quante ne sono partite. */
+export async function tell(uid: string, title: string, body: string) {
+  const flat = await redis<string[]>('HGETALL', SUBS);
+  let sent = 0;
+  for (let i = 0; i < flat.length; i += 2) {
+    const saved = JSON.parse(flat[i + 1]) as Saved;
+    if ((saved.u ?? 'me') === uid && (await send(flat[i], saved, { title, body, tag: 'nudge', ...STELLA }))) sent++;
+  }
+  return sent;
+}
+
 /** Data e minuto di adesso nel fuso di chi riceve. */
 export function localNow(tz: string, now = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -104,8 +118,18 @@ export async function tick() {
   for (let i = 0; i < flat.length; i += 2) {
     const saved = JSON.parse(flat[i + 1]) as Saved;
     const uid = saved.u ?? 'me';
-    const all = allEntries(await (read[uid] ??= readState(uid)));
+    const state = await (read[uid] ??= readState(uid));
+    const all = allEntries(state);
     const { d, m } = localNow(saved.tz);
+    const k = nag(state, d, Date.now());
+    if (k !== null && !(await resting(uid, d))) {
+      const once = `2027:sent:${flat[i]}:nag:${state.doneAt}:${k}`;
+      const n = streak(state, d).current;
+      if ((await redis('SET', once, 1, 'EX', 172_800, 'NX')) === 'OK') {
+        if (await send(flat[i], saved, { title: n ? `${n} ${n === 1 ? 'day' : 'days'} in a row` : 'A new day one', body: says.remind[k].replace('{x}', challenge(state, d)!), tag: 'stella', ...STELLA })) sent++;
+        else await redis('DEL', once);
+      }
+    }
     for (const r of due(all, d, m)) {
       const once = `2027:sent:${flat[i]}:${r.key}`;
       if ((await redis('SET', once, 1, 'EX', 172_800, 'NX')) !== 'OK') continue;

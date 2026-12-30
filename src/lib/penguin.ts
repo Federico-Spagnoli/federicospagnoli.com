@@ -3,9 +3,10 @@
 // dalla scheda grafica punto per punto, quindi i bordi restano netti a ogni misura.
 // Alto da -1 a 1, guarda verso di noi (+z).
 import {
-  BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CustomBlending, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshPhysicalMaterial, OneFactor, SphereGeometry, TorusGeometry, Vector3, ZeroFactor, type Quaternion,
+  BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CustomBlending, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, OneFactor, Path, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3, ZeroFactor, type Quaternion,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Field = (x: number, y: number, z: number) => number;
 
@@ -291,6 +292,68 @@ export function createPenguin(layers = 18) {
       put(new TorusGeometry(0.235, 0.03, 12, 40), light, [0, 0.725, 0], g, [Math.PI / 2, 0, 0]);
       put(new SphereGeometry(0.085, 20, 16), light, [0, 1.28, 0], g);
       g.rotation.set(-0.05, 0, 0.16);
+    },
+    cap(g) {
+      put(new SphereGeometry(0.535, 48, 24, 0, Math.PI * 2, 0, 1.0), cloth, [0, 0.27, 0], g).scale.set(1, 1.17, 1);
+      put(new SphereGeometry(0.3, 40, 20), cloth, [0, 0.6, 0.5], g, [0.22, 0, 0]).scale.set(1, 0.1, 1);
+      put(new SphereGeometry(0.045, 16, 12), light, [0, 0.9, 0], g);
+      g.rotation.set(-0.06, 0.2, 0.04);
+    },
+    wizard(g) {
+      put(new CylinderGeometry(0.52, 0.52, 0.035, 56), cloth, [0, 0.7, 0], g);
+      put(new ConeGeometry(0.31, 0.62, 44), cloth, [0, 1.02, 0], g);
+      put(new TorusGeometry(0.295, 0.032, 12, 48), gold, [0, 0.745, 0], g, [Math.PI / 2, 0, 0]);
+      g.rotation.set(-0.1, 0, -0.12);
+    },
+    flowers(g) { // petali uniti in pochi pezzi: tanti oggetti separati costerebbero troppo
+      const petals: BufferGeometry[][] = [[], []];
+      const hearts: BufferGeometry[] = [];
+      for (let i = 0; i < 10; i++) {
+        const turn = new Matrix4().makeRotationY((i / 10) * Math.PI * 2).multiply(new Matrix4().makeTranslation(0, 0.62, 0.4)).multiply(new Matrix4().makeRotationX(-0.75));
+        for (let k = 0; k < 5; k++) {
+          const b = (k / 5) * Math.PI * 2;
+          petals[i % 2].push(new SphereGeometry(0.056, 12, 8).scale(1, 1, 0.5).translate(Math.sin(b) * 0.062, Math.cos(b) * 0.062, 0).applyMatrix4(turn));
+        }
+        hearts.push(new SphereGeometry(0.036, 12, 8).translate(0, 0, 0.028).applyMatrix4(turn));
+      }
+      put(mergeGeometries(petals[0]), cloth, [0, 0, 0], g);
+      put(mergeGeometries(petals[1]), light, [0, 0, 0], g);
+      put(mergeGeometries(hearts), gold, [0, 0, 0], g);
+    },
+    hearts(g) {
+      const heart = <T extends Path>(r: number, to: T) => {
+        to.moveTo(0, -r);
+        to.bezierCurveTo(-r * 0.5, -r * 0.6, -r * 1.15, -r * 0.1, -r * 1.05, r * 0.4);
+        to.bezierCurveTo(-r * 0.95, r * 0.95, -r * 0.25, r * 1.05, 0, r * 0.5);
+        to.bezierCurveTo(r * 0.25, r * 1.05, r * 0.95, r * 0.95, r * 1.05, r * 0.4);
+        to.bezierCurveTo(r * 1.15, -r * 0.1, r * 0.5, -r * 0.6, 0, -r);
+        return to;
+      };
+      for (const e of eyes) {
+        const s = heart(0.2, new Shape());
+        s.holes.push(heart(0.15, new Path()));
+        const m = put(new ExtrudeGeometry(s, { depth: 0.02, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 4, curveSegments: 20 }), cloth, [0, 0, 0], g);
+        m.position.copy(e.position).multiplyScalar(1.06).add(new Vector3(0, 0, 0.06));
+        m.rotation.set(0, e.position.x * 1.25, 0);
+      }
+      put(new CapsuleGeometry(0.014, 0.1, 6, 12), cloth, [0, eyes[0].position.y + 0.07, eyes[0].position.z * 1.06 + 0.13], g, [0, 0, Math.PI / 2]);
+    },
+    goggles(g) {
+      const { y, z } = eyes[0].position;
+      put(new TorusGeometry(0.515, 0.045, 12, 60, Math.PI + 1.5).rotateZ(-0.75), cloth, [0, y + 0.02, 0], g, [-Math.PI / 2, 0, 0]).scale.set(1, 1, 1.6); // la fascia gira solo dietro
+      put(new SphereGeometry(0.33, 48, 28), cloth, [0, y + 0.02, z * 0.93], g).scale.set(1.16, 0.62, 0.52);
+      put(new SphereGeometry(0.3, 48, 28), lens, [0, y + 0.02, z * 0.93 + 0.045], g).scale.set(1.14, 0.57, 0.5);
+    },
+    tie(g) {
+      put(new TorusGeometry(0.5, 0.035, 12, 60), light, [0, 0, 0.015], g, [Math.PI / 2 + 0.08, 0, 0]).scale.set(1, 0.95, 1);
+      put(new SphereGeometry(0.066, 20, 14), cloth, [0, -0.04, 0.55], g).scale.set(1.05, 0.9, 0.7);
+      const s = new Shape([[-0.035, 0], [0.035, 0], [0.085, -0.33], [0, -0.42], [-0.085, -0.33]].map(([x, y]) => new Vector2(x, y)));
+      put(new ExtrudeGeometry(s, { depth: 0.012, bevelSize: 0.014, bevelThickness: 0.014, bevelSegments: 4 }), cloth, [0, -0.08, 0.565], g, [-0.2, 0, 0]);
+    },
+    medal(g) {
+      for (const x of [-1, 1]) put(new CapsuleGeometry(0.04, 0.44, 6, 16), cloth, [x * 0.13, -0.12, 0.555], g, [-0.12, 0, x * -0.52]).scale.set(1, 1, 0.35);
+      put(new CylinderGeometry(0.135, 0.135, 0.035, 48), gold, [0, -0.37, 0.64], g, [Math.PI / 2 - 0.15, 0, 0]);
+      put(new TorusGeometry(0.1, 0.012, 10, 40), gold, [0, -0.367, 0.662], g, [-0.15, 0, 0]);
     },
     glasses(g) {
       for (const e of eyes) {

@@ -6,6 +6,8 @@
 //    e:<id>          voce del journal
 //    challenge       la challenge scelta in Stella, se c'è
 //    done:<data>     1 se quel giorno la challenge è fatta
+//    doneAt          quando l'hai segnata l'ultima volta (millisecondi)
+//    quiet           1 se non vuoi il promemoria di Stella
 //    timer           il blocco di studio in corso
 //    study:<data>, log:<id>   minuti e sessioni del vecchio timer, solo da leggere
 // ─────────────────────────────────────────────────────────────
@@ -40,25 +42,29 @@ export type Timer = { at: number; d: string; id?: string }; // ora d'inizio, gio
 // ── LA CHALLENGE ─────────────────────────────────────────────
 /** `from`: primo giorno di questa challenge. `since`: primo giorno in assoluto, resta anche cambiandola. */
 export type Challenge = { x: string; p?: 'classic'; from: string; since: string };
-export type Step = { n: number; x: string };
-// La classica: un esercizio al giorno, a rotazione. Finito il giro, una ripetizione in più.
-const ROUND: [string, string][] = [['push-up', 'push-ups'], ['dip', 'dips'], ['pull-up', 'pull-ups'], ['squat', 'squats']];
-const CARDIO_EVERY = 2; // giorni
+// La classica: una cosa al giorno, cinque a rotazione. A ogni giro, una in più.
+const ROUND: [string, string][] = [['push-up', 'push-ups'], ['dip', 'dips'], ['pull-up', 'pull-ups'], ['squat', 'squats'], ['min of free activity', 'min of free activity']];
 export const myChallenge = (s: State) => s.challenge as Challenge | undefined;
-const running = (s: State, d: string) => { const c = myChallenge(s); return c && d >= c.from ? c : null; };
-/** La classica di quel giorno, esercizio per esercizio. null se la challenge è scritta da te. */
-export function plan(s: State, d: string): Step[] | null {
-  const c = running(s, d);
-  return c?.p ? classic(diffDays(c.from, d)) : null;
-}
-export function classic(day: number): Step[] { // day: 0 il primo giorno
+export function classic(day: number) { // day: 0 il primo giorno
   const n = Math.floor(day / ROUND.length) + 1;
-  const [one, many] = ROUND[day % ROUND.length];
-  const out = [{ n, x: n === 1 ? one : many }];
-  return day % CARDIO_EVERY ? out : [...out, { n, x: 'min cardio' }];
+  return `${n} ${ROUND[day % ROUND.length][n === 1 ? 0 : 1]}`;
 }
-/** Cosa c'è da fare quel giorno, in una riga. null se non c'è una challenge, o non era ancora iniziata. */
-export const challenge = (s: State, d: string) => plan(s, d)?.map((e) => `${e.n} ${e.x}`).join(', ') ?? running(s, d)?.x ?? null;
+/** Cosa c'è da fare quel giorno. null se non c'è una challenge, o non era ancora iniziata. */
+export function challenge(s: State, d: string) {
+  const c = myChallenge(s);
+  return !c || d < c.from ? null : c.p ? classic(diffDays(c.from, d)) : c.x;
+}
+/** Segna o toglie un giorno. `doneAt` è l'ora in cui l'hai fatto: da lì si conta il promemoria. */
+export const mark = (d: string, on: boolean, now = Date.now()) => ({ [`done:${d}`]: on ? 1 : null, ...(on ? { doneAt: now } : {}) });
+const HOURS_23 = 23 * 36e5;
+/** Il promemoria di Stella: 23 ore dopo l'ultima volta, poi una volta al giorno. Dopo una settimana smette.
+ *  Restituisce quale promemoria è (0 il primo), o null se non c'è niente da dire. `d` è la data di chi riceve. */
+export function nag(s: State, d: string, now: number): number | null {
+  const at = s.doneAt;
+  if (typeof at !== 'number' || s.quiet || !challenge(s, d) || kept(s, d) || now < at + HOURS_23) return null;
+  const k = Math.floor((now - at - HOURS_23) / 864e5);
+  return k < 7 ? k : null;
+}
 
 // ── DATE (stringhe YYYY-MM-DD, senza problemi di fuso) ───────
 const pad = (n: number) => String(n).padStart(2, '0');

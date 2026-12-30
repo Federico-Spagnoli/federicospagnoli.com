@@ -10,4 +10,6 @@ export const says = {
   asleep: ['{name} is taking a break.'],
   // non ha ancora scelto una challenge
   empty: ['{name} is still choosing a challenge.'],
+  // promemoria del giorno, dal primo al settimo: {x} è ciò che c'è da fare
+  remind: ['Today: {x}.', 'The fire is getting low. {x} keeps it going.', '{x}. Then the day is yours.', 'Still time today: {x}.', 'It only takes one day to start again: {x}.', 'Your seat is still here. {x}.', 'Last reminder. Come back whenever you like: {x}.'],
 };
