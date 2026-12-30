@@ -1,0 +1,58 @@
+---
+// ─────────────────────────────────────────────────────────────
+//  /traveler: il romanzo. Titolo e capitoli, nient'altro: conta il testo.
+//  I capitoli sono in src/libro/traveler
+// ─────────────────────────────────────────────────────────────
+import '@fontsource-variable/literata';
+import Layout from '../../layouts/Layout.astro';
+import { capitoli } from '../../libro/capitoli';
+
+const wrap = 'mx-auto w-full max-w-[1240px] px-5 md:px-10';
+---
+
+<Layout title="Traveler | Federico Spagnoli" description="Un romanzo d'avventura: città sugli alberi, isole nel cielo, cento giorni per arrivare al bordo del mondo." lang="it">
+  <main class="libro">
+    <section class="copertina flex min-h-[100svh] flex-col text-[#eef3e6]">
+      <div class={`${wrap} pt-6 md:pt-8`}><a href="/#projects" class="inline-block py-2 text-[#eef3e6]/80 transition-colors hover:text-white">Federico Spagnoli</a></div>
+      <div class={`${wrap} mt-auto pb-12 pt-16 md:pb-16`}>
+        <h1 class="titolo -ml-[0.04em] text-[22.5vw] leading-[0.85] md:text-[min(23vw,20rem)]">Traveler</h1>
+        <div class="fondo mt-10 grid gap-8 md:mt-14 md:grid-cols-[1fr_auto] md:items-end">
+          <p class="max-w-[34rem] text-xl leading-relaxed text-[#eef3e6]/90 md:text-2xl md:leading-relaxed">Una luna si muove, le porte tra i mondi si svegliano. Wade ha cento giorni per arrivare dove nessuno è mai arrivato, e trentuno case in cui non è mai tornato.</p>
+          <a id="inizia" href="/traveler/1" class="justify-self-start rounded-full bg-[#eef3e6] px-8 py-4 text-lg font-semibold text-[#0d3b2c] transition-colors hover:bg-white">Inizia a leggere</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="capitoli" class={`${wrap} py-20 md:py-32`}>
+      <h2 class="titolo text-4xl md:text-6xl">Libro Uno</h2>
+      <ol class="mt-10 md:mt-14">
+        {capitoli.map((c) => (
+          <li><a href={c.url} data-n={c.n} class="group grid gap-x-10 gap-y-2 border-t border-ink/15 py-7 md:grid-cols-[3rem_1fr_1fr] md:items-baseline md:py-8">
+            <span class="text-muted tabular-nums">{c.n}</span>
+            <span class="titolo text-3xl leading-tight decoration-1 underline-offset-[6px] group-hover:underline md:text-4xl">{c.titolo}</span>
+            <span class="max-w-md leading-relaxed text-muted">{c.teaser}</span>
+          </a></li>
+        ))}
+      </ol>
+    </section>
+  </main>
+</Layout>
+
+<style is:global>
+  .libro .titolo { font-family: 'Literata Variable', Georgia, serif; font-weight: 500; letter-spacing: -0.04em; }
+  .copertina { background: linear-gradient(#082a20, #0d3b2c 45%, #1b6a45); }
+  .libro a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+</style>
+
+<script>
+  import { leggi } from '../../libro/segnalibro';
+  const { letti, ultimo } = leggi();
+  const voci = [...document.querySelectorAll<HTMLAnchorElement>('[data-n]')];
+  const i = voci.findIndex((x) => Number(x.dataset.n) === ultimo);
+  const c = (letti.includes(ultimo ?? 0) && voci[i + 1]) || voci[i]; // finito un capitolo, si riparte dal prossimo
+  if (c) {
+    const a = document.getElementById('inizia') as HTMLAnchorElement;
+    a.href = c.href;
+    a.textContent = `Riprendi: ${c.querySelector('.titolo')!.textContent}`;
+  }
+</script>

@@ -72,6 +72,15 @@ export const projects: Row[] = [ // con `image` diventano schede grandi, che si 
     open: "See the code",
   },
   {
+    title: "Traveler",
+    period: "2027",
+    text: "The adventure I always wanted to read, in Italian. Seven wonders, a hundred days, and a door at the edge of the world.",
+    url: "/traveler",
+    image: "/traveler.webp",
+    alt: "The cover of Traveler: the title in large letters on deep green",
+    open: "Start reading",
+  },
+  {
     title: "Enactus Italy",
     period: "2026 – 2027",
     text: "Student programme on social entrepreneurship: from the business model canvas to finance, supply chain and impact assessment.", // TODO: il nome e l'idea del progetto della tua squadra

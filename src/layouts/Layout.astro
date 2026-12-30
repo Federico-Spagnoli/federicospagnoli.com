@@ -8,14 +8,15 @@ interface Props {
   dark?: boolean; // sfondo scuro anche oltre i bordi della pagina
   noindex?: boolean;
   icon?: string;
+  lang?: string;
 }
 
-const { title, description, dark = false, noindex = false, icon = '/icon.svg' } = Astro.props;
+const { title, description, dark = false, noindex = false, icon = '/icon.svg', lang = 'en' } = Astro.props;
 ---
 
 <!doctype html>
 <html
-  lang="en"
+  lang={lang}
   class:list={[
     'overflow-x-hidden',
     dark ? 'bg-ink text-paper selection:bg-paper selection:text-ink' : 'bg-paper text-ink selection:bg-ink selection:text-paper',

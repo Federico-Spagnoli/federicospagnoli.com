@@ -26,6 +26,10 @@ npm run dev      # http://localhost:4321
 npm run build    # production build in /dist
 ```
 
+## /traveler
+
+*Traveler*, a novel in Italian, readable on the site. One Markdown file per chapter in `src/libro/traveler/`: add a file and the contents page picks it up. The bookmark stays on the reader's device. The writing notes (`libro/`) are full of spoilers and stay out of git.
+
 ## /labs/polaris and /labs/stella
 
 Two separate private pages that share accounts and data. Everything else on the site is static; only these pages and `/api/consistency/*` run on the server.

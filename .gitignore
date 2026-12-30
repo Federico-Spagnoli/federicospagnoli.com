@@ -35,5 +35,6 @@ pnpm-debug.log*
 /*.jpg
 
 # non fanno parte del sito
+/libro/
 /github/
 /src/pages/star.astro
