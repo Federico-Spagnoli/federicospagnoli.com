@@ -11,7 +11,7 @@ const c = capitoli[i];
 const [prima, dopo] = [capitoli[i - 1], capitoli[i + 1]];
 ---
 
-<Layout title={`${c.titolo} | Traveler`} description={c.teaser} lang="it">
+<Layout title={`${c.titolo} | Traveler`} description={c.teaser} image="/traveler-share.jpg">
   <script is:inline slot="head">
     try {
       const v = JSON.parse(localStorage.getItem('traveler-vista') || '{}');
@@ -21,26 +21,25 @@ const [prima, dopo] = [capitoli[i - 1], capitoli[i + 1]];
     } catch {}
   </script>
   <div id="filo" aria-hidden="true"></div>
-  <nav class="barra" aria-label="Lettura">
+  <nav class="barra" aria-label="Reading">
     <a href="/traveler">Traveler</a>
     <span class="tasti">
-      <button type="button" id="meno" aria-label="Testo più piccolo">A</button>
-      <button type="button" id="piu" aria-label="Testo più grande">A</button>
-      <button type="button" id="luce" aria-pressed="false">Notte</button>
+      <button type="button" id="meno" aria-label="Smaller text">A</button>
+      <button type="button" id="piu" aria-label="Larger text">A</button>
+      <button type="button" id="luce" aria-pressed="false">Night</button>
     </span>
   </nav>
   <main id="capitolo" data-n={c.n}>
     <header>
-      <p class="dove">Capitolo {c.n}, {c.luogo}</p>
+      <p class="dove">Chapter {c.n}, {c.parte}</p>
       <h1>{c.titolo}</h1>
-      <p class="dove quando">{c.giorno}</p>
     </header>
     <div class="testo"><c.Content /></div>
     <footer id="fine">
       {dopo
-        ? <a class="dopo" href={dopo.url}><span>Capitolo {dopo.n}</span><strong>{dopo.titolo}</strong><em>{dopo.teaser}</em></a>
-        : <a class="dopo" href="/traveler"><span>Fine del Libro Uno</span><strong>Torna all’inizio</strong><em>Il viaggio continua dall’altra parte della porta.</em></a>}
-      {prima && <a class="prima" href={prima.url}>Torna a «{prima.titolo}»</a>}
+        ? <a class="dopo" href={dopo.url}><span>Chapter {dopo.n}</span><strong>{dopo.titolo}</strong><em>{dopo.teaser}</em></a>
+        : <a class="dopo" href="/traveler"><span>The End</span><strong>Back to the cover</strong><em>Thank you for walking all the way.</em></a>}
+      {prima && <a class="prima" href={prima.url}>Back to “{prima.titolo}”</a>}
     </footer>
   </main>
 </Layout>
@@ -62,10 +61,12 @@ const [prima, dopo] = [capitoli[i - 1], capitoli[i + 1]];
   #capitolo { max-width: calc(var(--corpo) * 31); }
   .dove { font-family: var(--font-sans); color: var(--piano); }
   #capitolo h1 { margin-top: 0.8rem; font-size: clamp(2.8rem, 9vw, 4.6rem); font-weight: 500; line-height: 1; letter-spacing: -0.035em; text-wrap: balance; }
-  .quando { margin: 1.2rem 0 4rem; }
-  .testo { font-size: var(--corpo); line-height: 1.68; hyphens: auto; overflow-wrap: break-word; font-variant-numeric: oldstyle-nums; }
+  #capitolo header { margin-bottom: 4rem; }
+  .testo { font-size: var(--corpo); line-height: 1.68; overflow-wrap: break-word; font-variant-numeric: oldstyle-nums; }
   .testo p + p { text-indent: 1.5em; }
   .testo hr { width: 3.5rem; margin: 3rem auto; border: 0; border-top: 1px solid var(--piano); }
+  .testo blockquote { margin: 2rem 0; padding-left: 1.4rem; border-left: 1px solid var(--piano); }
+  .testo p + blockquote + p { text-indent: 0; }
   #fine { margin-top: 6rem; }
   .dopo { display: block; padding: 1.8rem 0; border-top: 1px solid color-mix(in srgb, var(--testo) 25%, transparent); }
   .dopo span, .dopo em, .prima { font-family: var(--font-sans); font-style: normal; color: var(--piano); }
@@ -84,7 +85,7 @@ const [prima, dopo] = [capitoli[i - 1], capitoli[i + 1]];
 
   const vista = () => { try { return JSON.parse(localStorage.getItem('traveler-vista') ?? '{}'); } catch { return {}; } };
   const ricorda = (v: object) => { try { localStorage.setItem('traveler-vista', JSON.stringify({ ...vista(), ...v })); } catch { /* navigazione privata */ } };
-  const tasto = () => { const notte = root.classList.contains('notte'); luce.textContent = notte ? 'Giorno' : 'Notte'; luce.setAttribute('aria-pressed', String(notte)); };
+  const tasto = () => { const notte = root.classList.contains('notte'); luce.textContent = notte ? 'Day' : 'Night'; luce.setAttribute('aria-pressed', String(notte)); };
   tasto();
   luce.addEventListener('click', () => { ricorda({ notte: root.classList.toggle('notte') }); tasto(); });
 

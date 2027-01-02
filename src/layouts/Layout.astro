@@ -9,9 +9,10 @@ interface Props {
   noindex?: boolean;
   icon?: string;
   lang?: string;
+  image?: string; // anteprima quando si condivide il link
 }
 
-const { title, description, dark = false, noindex = false, icon = '/icon.svg', lang = 'en' } = Astro.props;
+const { title, description, dark = false, noindex = false, icon = '/icon.svg', lang = 'en', image = '/share.jpg' } = Astro.props;
 ---
 
 <!doctype html>
@@ -31,7 +32,7 @@ const { title, description, dark = false, noindex = false, icon = '/icon.svg', l
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site)} />
-    <meta property="og:image" content={new URL('/share.jpg', Astro.site)} />
+    <meta property="og:image" content={new URL(image, Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
     <meta name="theme-color" content={dark ? '#0b0b0d' : '#f5f5f7'} />

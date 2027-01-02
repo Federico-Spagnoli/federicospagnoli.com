@@ -28,7 +28,7 @@ npm run build    # production build in /dist
 
 ## /traveler
 
-*Traveler*, a novel in Italian, readable on the site. One Markdown file per chapter in `src/libro/traveler/`: add a file and the contents page picks it up. The bookmark stays on the reader's device. The writing notes (`libro/`) are full of spoilers and stay out of git.
+*Traveler*, a finished novel in English (25 chapters), readable on the site. An independent, unofficial story inspired by Genshin Impact. One Markdown file per chapter in `src/libro/traveler/`: add a file and the contents page picks it up. The bookmark stays on the reader's device. The manuscript folder (`/Traveler/`) and the old notes (`libro/`) are full of spoilers and stay out of git.
 
 ## /labs/polaris and /labs/stella
 

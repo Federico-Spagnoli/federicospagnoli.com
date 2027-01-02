@@ -36,5 +36,6 @@ pnpm-debug.log*
 
 # non fanno parte del sito
 /libro/
+/Traveler/
 /github/
 /src/pages/star.astro

@@ -74,10 +74,10 @@ export const projects: Row[] = [ // con `image` diventano schede grandi, che si 
   {
     title: "Traveler",
     period: "2027",
-    text: "The adventure I always wanted to read, in Italian. Seven wonders, a hundred days, and a door at the edge of the world.",
+    text: "A fantasy novel in English, inspired by Genshin Impact. Two travelers, seven countries in the sky, and a road no one has ever finished.",
     url: "/traveler",
     image: "/traveler.webp",
-    alt: "The cover of Traveler: the title in large letters on deep green",
+    alt: "The cover of Traveler: two travelers look out at a giant tree among floating islands at sunrise",
     open: "Start reading",
   },
   {

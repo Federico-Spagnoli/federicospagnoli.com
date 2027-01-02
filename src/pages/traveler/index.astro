@@ -1,6 +1,6 @@
 ---
 // ─────────────────────────────────────────────────────────────
-//  /traveler: il romanzo. Titolo e capitoli, nient'altro: conta il testo.
+//  /traveler: il romanzo. Copertina e capitoli, nient'altro: conta il testo.
 //  I capitoli sono in src/libro/traveler
 // ─────────────────────────────────────────────────────────────
 import '@fontsource-variable/literata';
@@ -8,39 +8,57 @@ import Layout from '../../layouts/Layout.astro';
 import { capitoli } from '../../libro/capitoli';
 
 const wrap = 'mx-auto w-full max-w-[1240px] px-5 md:px-10';
+const parti = [...new Set(capitoli.map((c) => c.parte))];
 ---
 
-<Layout title="Traveler | Federico Spagnoli" description="Un romanzo d'avventura: città sugli alberi, isole nel cielo, cento giorni per arrivare al bordo del mondo." lang="it">
+<Layout title="Traveler | Federico Spagnoli" description="A fantasy novel inspired by Genshin Impact: two travelers, seven countries in the sky, and a road no one has ever finished." image="/traveler-share.jpg">
   <main class="libro">
-    <section class="copertina flex min-h-[100svh] flex-col text-[#eef3e6]">
-      <div class={`${wrap} pt-6 md:pt-8`}><a href="/#projects" class="inline-block py-2 text-[#eef3e6]/80 transition-colors hover:text-white">Federico Spagnoli</a></div>
-      <div class={`${wrap} mt-auto pb-12 pt-16 md:pb-16`}>
-        <h1 class="titolo -ml-[0.04em] text-[22.5vw] leading-[0.85] md:text-[min(23vw,20rem)]">Traveler</h1>
-        <div class="fondo mt-10 grid gap-8 md:mt-14 md:grid-cols-[1fr_auto] md:items-end">
-          <p class="max-w-[34rem] text-xl leading-relaxed text-[#eef3e6]/90 md:text-2xl md:leading-relaxed">Una luna si muove, le porte tra i mondi si svegliano. Wade ha cento giorni per arrivare dove nessuno è mai arrivato, e trentuno case in cui non è mai tornato.</p>
-          <a id="inizia" href="/traveler/1" class="justify-self-start rounded-full bg-[#eef3e6] px-8 py-4 text-lg font-semibold text-[#0d3b2c] transition-colors hover:bg-white">Inizia a leggere</a>
-        </div>
+    <section class="copertina">
+      <img src="/traveler-cover.webp" width="1678" height="937" fetchpriority="high" alt="Two travelers stand on a cliff at sunrise, looking out at a giant tree with a village in its branches, among floating islands" />
+      <div class="sopra">
+        <a href="/#projects" class="inline-block py-2 hover:underline">Federico Spagnoli</a>
+        <h1 class="titolo">Traveler</h1>
+        <p>Beyond the village in the Tree lie seven countries, and nobody has ever reached the last. Mitya has the one element that does nothing. Vesna has never landed properly. They said they would go all the way.</p>
+        <a id="inizia" href="/traveler/1">Start reading</a>
       </div>
     </section>
 
     <section id="capitoli" class={`${wrap} py-20 md:py-32`}>
-      <h2 class="titolo text-4xl md:text-6xl">Libro Uno</h2>
-      <ol class="mt-10 md:mt-14">
-        {capitoli.map((c) => (
-          <li><a href={c.url} data-n={c.n} class="group grid gap-x-10 gap-y-2 border-t border-ink/15 py-7 md:grid-cols-[3rem_1fr_1fr] md:items-baseline md:py-8">
-            <span class="text-muted tabular-nums">{c.n}</span>
-            <span class="titolo text-3xl leading-tight decoration-1 underline-offset-[6px] group-hover:underline md:text-4xl">{c.titolo}</span>
-            <span class="max-w-md leading-relaxed text-muted">{c.teaser}</span>
-          </a></li>
-        ))}
-      </ol>
+      {parti.map((parte) => (
+        <div class="mb-16 md:mb-24">
+          <h2 class="titolo text-4xl md:text-6xl">{parte}</h2>
+          <ol class="mt-8 md:mt-10">
+            {capitoli.filter((c) => c.parte === parte).map((c) => (
+              <li><a href={c.url} data-n={c.n} class="group grid gap-x-10 gap-y-2 border-t border-ink/15 py-6 md:grid-cols-[3rem_1fr_1fr] md:items-baseline">
+                <span class="text-muted tabular-nums">{c.n}</span>
+                <span class="titolo nome text-2xl leading-tight decoration-1 underline-offset-[6px] group-hover:underline md:text-3xl">{c.titolo}</span>
+                <span class="max-w-md leading-relaxed text-muted">{c.teaser}</span>
+              </a></li>
+            ))}
+          </ol>
+        </div>
+      ))}
+      <p class="max-w-2xl border-t border-ink/15 pt-8 leading-relaxed text-muted">Traveler is an independent, unofficial story inspired by Genshin Impact, free to read. The plot, the characters and the world are original; the names of the elements come from the game. It is not affiliated with or endorsed by HoYoverse. Genshin Impact and its trademarks belong to their owners.</p>
     </section>
   </main>
 </Layout>
 
 <style is:global>
   .libro .titolo { font-family: 'Literata Variable', Georgia, serif; font-weight: 500; letter-spacing: -0.04em; }
-  .copertina { background: linear-gradient(#082a20, #0d3b2c 45%, #1b6a45); }
+  .copertina { position: relative; color: #241a45; background: #c9a9d8; }
+  .copertina img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 47% 50%; }
+  .sopra { padding: 1rem 1.25rem 2.5rem; }
+  .sopra h1 { margin: 2rem 0 1.2rem -0.04em; font-size: 22vw; line-height: 0.9; }
+  .sopra p { max-width: 32rem; font-size: 1.2rem; line-height: 1.55; text-wrap: pretty; }
+  #inizia { display: inline-block; margin-top: 1.6rem; padding: 0.95rem 1.8rem; border-radius: 99px; background: #241a45; color: #fff; font-weight: 600; font-size: 1.1rem; }
+  #inizia:hover { background: #3a2b6b; }
+  @media (max-width: 767px) { .copertina { display: flex; flex-direction: column-reverse; } .copertina img { mask-image: linear-gradient(transparent, #000 14%); } }
+  @media (min-width: 768px) {
+    .copertina img { aspect-ratio: auto; height: max(100svh, 40rem); object-position: 100% 100%; }
+    .sopra { position: absolute; inset: 0 auto auto 0; width: 43%; padding: 1.5rem 0 0 2.5rem; }
+    .sopra h1 { margin-top: 1.2rem; font-size: 9.6vw; }
+    .sopra p { font-size: clamp(1rem, 1.35vw, 1.3rem); max-width: 27rem; }
+  }
   .libro a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
 </style>
 
@@ -53,6 +71,6 @@ const wrap = 'mx-auto w-full max-w-[1240px] px-5 md:px-10';
   if (c) {
     const a = document.getElementById('inizia') as HTMLAnchorElement;
     a.href = c.href;
-    a.textContent = `Riprendi: ${c.querySelector('.titolo')!.textContent}`;
+    a.textContent = `Continue: ${c.querySelector('.nome')!.textContent}`;
   }
 </script>

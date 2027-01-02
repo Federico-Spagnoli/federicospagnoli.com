@@ -1,4 +1,4 @@
-export type Capitolo = { n: number; titolo: string; luogo: string; giorno: string; teaser: string };
+export type Capitolo = { n: number; titolo: string; parte: string; teaser: string };
 const file = Object.values(import.meta.glob<{ frontmatter: Capitolo; Content: any }>('./traveler/*.md', { eager: true }));
 const curvi = (s: string) => s.replaceAll("'", '’'); // gli apostrofi del testo li curva già Markdown
 export const capitoli = file
